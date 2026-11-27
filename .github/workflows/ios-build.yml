@@ -1,14 +1,14 @@
 name: iOS Build
 
 on:
-  # push:
-  #   tags:
-  #     - "v[0-9]*.[0-9]*.[0-9]*"
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
   workflow_dispatch:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     permissions:
       contents: write
 
