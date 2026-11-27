@@ -13,6 +13,12 @@ jobs:
       contents: write
     env:
       CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      # permission_handler_windows (and possibly other plugins) still use the
+      # deprecated <experimental/coroutine> await support, which the MSVC
+      # toolchain on current windows-latest images now treats as a hard
+      # compile error (STL1011). Silence it globally via the CL env var,
+      # which cl.exe appends to every invocation.
+      CL: "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS"
 
     steps:
       - uses: actions/checkout@v4
