@@ -36,6 +36,43 @@ jobs:
           $repoPath = "${{ github.workspace }}"
           $parentPath = Split-Path -Parent $repoPath
           $repoDirName = Split-Path -Leaf $repoPath
+
+on:
+  # push:
+  #   tags:
+  #     - "v[0-9]*.[0-9]*.[0-9]*"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    env:
+      CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+      # permission_handler_windows (and possibly other plugins) still use the
+      # deprecated <experimental/coroutine> await support, which the MSVC
+      # toolchain on current windows-latest images now treats as a hard
+      # compile error (STL1011). Silence it globally via the CL env var,
+      # which cl.exe appends to every invocation.
+      CL: "/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enable Long Paths
+        # This is required because MSVC and Rust build paths often exceed the 260-character Windows limit (MAX_PATH).
+        run: |
+          git config --global core.longpaths true
+          reg add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\FileSystem" /v LongPathsEnabled /t REG_DWORD /d 1 /f
+
+      - name: Setup Virtual Drive for Short Path
+        # Mapping the workspace to a drive letter (P:\) and using a subfolder avoids
+        # issues where Flutter tools fail when the project is at the drive root.
+        run: |
+          $repoPath = "${{ github.workspace }}"
+          $parentPath = Split-Path -Parent $repoPath
+          $repoDirName = Split-Path -Leaf $repoPath
           subst P: "$parentPath"
           echo "WORKSPACE_ROOT=P:\$repoDirName" >> $env:GITHUB_ENV
 
@@ -140,6 +177,14 @@ jobs:
           $appcastPath = "${{ env.WORKSPACE_ROOT }}\appcast.xml"
           Set-Content -Path $appcastPath -Value $xml
           echo "APPCAST_PATH=$appcastPath" >> $env:GITHUB_ENV
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rumble-windows-zip
+          path: |
+            ${{ env.ZIP_PATH }}
+            ${{ env.APPCAST_PATH }}
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
