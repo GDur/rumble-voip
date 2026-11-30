@@ -217,7 +217,6 @@ class _ChannelTreeState extends State<ChannelTree> {
 
     final result = await FilePicker.pickFiles(
       type: FileType.image,
-      allowMultiple: false,
     );
 
     if (result != null && result.files.single.path != null) {
