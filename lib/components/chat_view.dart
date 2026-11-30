@@ -162,7 +162,6 @@ class _ChatViewState extends State<ChatView> {
     try {
       final result = await FilePicker.pickFiles(
         type: FileType.image,
-        allowMultiple: false,
       );
 
       if (result != null && result.files.single.path != null) {
