@@ -164,8 +164,8 @@ class _ChatViewState extends State<ChatView> {
         type: FileType.image,
       );
 
-      if (result != null && result.files.single.path != null) {
-        final file = File(result.files.single.path!);
+      if (result.isNotEmpty && result.single.path != null) {
+        final file = File(result.single.path!);
         final bytes = await file.readAsBytes();
         final html = HtmlUtils.imageToHtml(bytes);
         if (mounted) {
