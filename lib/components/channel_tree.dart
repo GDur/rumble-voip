@@ -219,9 +219,9 @@ class _ChannelTreeState extends State<ChannelTree> {
       type: FileType.image,
     );
 
-    if (result != null && result.files.single.path != null) {
+    if (result.isNotEmpty && result.single.path != null) {
       try {
-        final file = File(result.files.single.path!);
+        final file = File(result.single.path!);
         final bytes = await file.readAsBytes();
 
         final image = img.decodeImage(bytes);
