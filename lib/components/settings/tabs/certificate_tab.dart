@@ -114,13 +114,13 @@ class CertificateTab extends StatelessWidget {
                           type: FileType.custom,
                           allowedExtensions: ['p12', 'pfx'],
                         );
-                        if (result != null &&
-                            result.files.single.path != null) {
+                        if (result.isNotEmpty &&
+                            result.single.path != null) {
                           final data = await File(
-                            result.files.single.path!,
+                            result.single.path!,
                           ).readAsBytes();
 
-                          final name = result.files.single.name;
+                          final name = result.single.name;
 
                           if (!context.mounted) return;
                           String? password;
@@ -291,15 +291,13 @@ class CertificateTab extends StatelessWidget {
                     child: ShadButton.ghost(
                       size: ShadButtonSize.sm,
                       onPressed: () async {
-                        final path = await FilePicker.saveFile(
+                        final p12Data = certService.exportToP12(cert, null);
+                        await FilePicker.saveFile(
                           fileName: '${cert.name}.p12',
+                          bytes: p12Data,
                           type: FileType.custom,
                           allowedExtensions: ['p12'],
                         );
-                        if (path != null) {
-                          final p12Data = certService.exportToP12(cert, null);
-                          await File(path).writeAsBytes(p12Data);
-                        }
                       },
                       child: const Icon(LucideIcons.download, size: 16),
                     ),
