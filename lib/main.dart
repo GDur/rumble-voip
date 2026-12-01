@@ -20,6 +20,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/services/certificate_service.dart';
 import 'package:rumble/services/hotkey_service.dart';
+import 'package:rumble/services/overlay_ptt_service.dart';
+// Registers the `overlayMain` entry point used by the floating PTT overlay
+// (Android only); see lib/overlay/overlay_main.dart. Imported here, not
+// called directly, so the `vm:entry-point`-annotated function is retained
+// by tree-shaking in release builds.
+// ignore: unused_import
+import 'package:rumble/overlay/overlay_main.dart';
 import 'package:rumble/services/update_service.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
@@ -163,6 +170,18 @@ void main() async {
               ),
               update: (context, mumble, settings, previous) =>
                   previous ?? HotkeyService(mumble, settings),
+            ),
+            ChangeNotifierProxyProvider2<
+              MumbleService,
+              SettingsService,
+              OverlayPttService
+            >(
+              create: (context) => OverlayPttService(
+                Provider.of<MumbleService>(context, listen: false),
+                Provider.of<SettingsService>(context, listen: false),
+              ),
+              update: (context, mumble, settings, previous) =>
+                  previous ?? OverlayPttService(mumble, settings),
             ),
           ],
           child: const MyApp(),

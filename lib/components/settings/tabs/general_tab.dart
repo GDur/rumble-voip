@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/services/settings_service.dart';
+import 'package:rumble/services/overlay_ptt_service.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
 
 // Component: general-tab
@@ -112,6 +114,50 @@ class GeneralTab extends StatelessWidget {
               ),
             ],
           ),
+          if (OverlayPttService.isSupported) ...[
+            const SizedBox(height: 24),
+            const Text(
+              'Floating button',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(
+                  child: Text('Floating PTT button over other apps'),
+                ),
+                const SizedBox(width: 8),
+                RumbleTooltip(
+                  message:
+                      'Shows a draggable push-to-talk button on top of other '
+                      'apps, like Messenger\'s chat heads. Requires the '
+                      '"draw over other apps" permission.',
+                  child: Builder(
+                    builder: (context) {
+                      final overlay = Provider.of<OverlayPttService>(
+                        context,
+                        listen: false,
+                      );
+                      return ShadSwitch(
+                        value: settings.floatingPttEnabled,
+                        onChanged: (val) async {
+                          if (val) {
+                            final granted = await overlay.enable();
+                            settings.setFloatingPttEnabled(granted);
+                          } else {
+                            await overlay.disable();
+                            settings.setFloatingPttEnabled(false);
+                          }
+                          onUpdate(() {});
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

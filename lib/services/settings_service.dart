@@ -31,6 +31,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kHideEmptyChannels = 'hide_empty_channels';
   static const String _kPttHoldMs = 'ptt_hold_ms';
   static const String _kPtStartDelayMs = 'ptt_start_delay_ms';
+  static const String _kFloatingPttEnabled = 'floating_ptt_enabled';
 
   final SharedPreferences _prefs;
 
@@ -56,6 +57,7 @@ class SettingsService extends ChangeNotifier {
   bool _hideEmptyChannels;
   int _pttHoldMs;
   int _pttStartDelayMs;
+  bool _floatingPttEnabled;
 
   SettingsService(this._prefs)
     : _pttKey = PttKey.values[_prefs.getInt(_kPttKey) ?? 0],
@@ -77,6 +79,7 @@ class SettingsService extends ChangeNotifier {
       _hideEmptyChannels = _prefs.getBool(_kHideEmptyChannels) ?? false,
       _pttHoldMs = _prefs.getInt(_kPttHoldMs) ?? 200,
       _pttStartDelayMs = _prefs.getInt(_kPtStartDelayMs) ?? 0,
+      _floatingPttEnabled = _prefs.getBool(_kFloatingPttEnabled) ?? false,
       _hotkeyBindings = [],
       _userVolumes = {} {
     // Load user volumes
@@ -139,6 +142,7 @@ class SettingsService extends ChangeNotifier {
   bool get hideEmptyChannels => _hideEmptyChannels;
   int get pttHoldMs => _pttHoldMs;
   int get pttStartDelayMs => _pttStartDelayMs;
+  bool get floatingPttEnabled => _floatingPttEnabled;
   List<Map<String, dynamic>> get hotkeyBindings => List.unmodifiable(_hotkeyBindings);
   Map<String, double> get userVolumes => Map.unmodifiable(_userVolumes);
 
@@ -334,6 +338,12 @@ class SettingsService extends ChangeNotifier {
   Future<void> setHideEmptyChannels(bool value) async {
     _hideEmptyChannels = value;
     await _prefs.setBool(_kHideEmptyChannels, value);
+    notifyListeners();
+  }
+
+  Future<void> setFloatingPttEnabled(bool value) async {
+    _floatingPttEnabled = value;
+    await _prefs.setBool(_kFloatingPttEnabled, value);
     notifyListeners();
   }
 
