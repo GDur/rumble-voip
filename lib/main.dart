@@ -21,12 +21,7 @@ import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/services/certificate_service.dart';
 import 'package:rumble/services/hotkey_service.dart';
 import 'package:rumble/services/overlay_ptt_service.dart';
-// Registers the `overlayMain` entry point used by the floating PTT overlay
-// (Android only); see lib/overlay/overlay_main.dart. Imported here, not
-// called directly, so the `vm:entry-point`-annotated function is retained
-// by tree-shaking in release builds.
-// ignore: unused_import
-import 'package:rumble/overlay/overlay_main.dart';
+import 'package:rumble/overlay/overlay_main.dart' show runOverlayApp;
 import 'package:rumble/services/update_service.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
@@ -48,6 +43,13 @@ import 'package:media_kit/media_kit.dart';
 const kBrandGreen = Color(0xFF64FFDA);
 const kBrandGreenText = Color(0xFF065F46);
 const kBrandGreenButton = Color.fromARGB(255, 79, 196, 157);
+
+/// Entry point for the floating PTT overlay engine (Android only).
+/// `flutter_overlay_window` starts it by name without a library URI, so Dart
+/// only finds it in this root library; the actual UI is in
+/// lib/overlay/overlay_main.dart.
+@pragma('vm:entry-point')
+void overlayMain() => runOverlayApp();
 
 void main() async {
   runZonedGuarded(

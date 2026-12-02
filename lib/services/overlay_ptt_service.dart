@@ -42,7 +42,7 @@ class OverlayPttService extends ChangeNotifier {
     final granted = await FlutterOverlayWindow.isPermissionGranted();
     if (!granted) {
       final requested = await FlutterOverlayWindow.requestPermission();
-      if (!requested) {
+      if (requested != true) {
         await _settingsService.setFloatingPttEnabled(false);
         return false;
       }
@@ -54,7 +54,7 @@ class OverlayPttService extends ChangeNotifier {
         width: 140,
         alignment: OverlayAlignment.centerRight,
         flag: OverlayFlag.defaultFlag,
-        visibilitySecret: NotificationVisibility.visibilityPublic,
+        visibility: NotificationVisibility.visibilityPublic,
         positionGravity: PositionGravity.auto,
         enableDrag: true,
         overlayTitle: 'Rumble PTT',

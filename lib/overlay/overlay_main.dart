@@ -7,16 +7,14 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 const Color _kBrandGreen = Color(0xFF00FF7F);
 
 /// Entry point for the separate Flutter engine the "draw over other apps"
-/// overlay runs in. Must stay named `overlayMain` (that's the default entry
-/// point name `flutter_overlay_window` looks for) and keep the
-/// `vm:entry-point` pragma so it survives tree-shaking in release builds.
+/// overlay runs in. Called from `overlayMain()` in lib/main.dart: the plugin
+/// looks that entry point up by name in the root library only.
 ///
 /// This isolate has no access to Provider/MumbleService/SettingsService from
 /// the main app — all state and actions cross the isolate boundary as JSON
 /// via `FlutterOverlayWindow.shareData` / `overlayListener`. See
 /// lib/services/overlay_ptt_service.dart for the main-isolate side.
-@pragma('vm:entry-point')
-void overlayMain() {
+void runOverlayApp() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const _OverlayApp());
 }
