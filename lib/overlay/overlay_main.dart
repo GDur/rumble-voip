@@ -67,6 +67,7 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
   bool _isTalking = false;
   bool _isMuted = false;
   bool _isSuppressed = false;
+  bool _voiceProblem = false;
 
   // Who is around: other users in my channel, and the channel I talk into.
   bool _connected = false;
@@ -110,6 +111,7 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
     try {
       final data = message is String ? jsonDecode(message) : message;
       if (data is! Map) return;
+      if (data['resetWindow'] == true) _forgetWindow();
 
       final avatars = data['avatars'];
       if (avatars is Map) {
@@ -142,6 +144,7 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
         _isMuted = data['isMuted'] == true;
         _isSuppressed = data['isSuppressed'] == true;
         _connected = data['connected'] == true;
+        _voiceProblem = data['voiceProblem'] == true;
         _channel = data['channel'] as String?;
         _otherCount = (data['otherCount'] as int?) ?? users.length;
         _users = users;
@@ -154,10 +157,22 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
 
   final Map<int, Uint8List> _pendingAvatars = {};
 
-  void _send(String action) {
+  void _send(String action, [Map<String, Object?> extra = const {}]) {
     IsolateNameServer.lookupPortByName(
       kOverlayToMainPort,
-    )?.send(jsonEncode({'action': action}));
+    )?.send(jsonEncode({'action': action, ...extra}));
+  }
+
+  /// The native window may have been recreated at its initial size while this
+  /// engine (and its state) lived on, so nothing about it can be assumed.
+  void _forgetWindow() {
+    _disarmTimer?.cancel();
+    if (_pressed) _send('stop');
+    _pressed = false;
+    _moving = false;
+    _dragArmed = false;
+    _windowDrag = false;
+    _windowWidthDp = 0;
   }
 
   /// Window width follows the number of avatars next to the button.
@@ -173,7 +188,22 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
     if (width == _windowWidthDp && enabled == _windowDrag) return;
     _windowWidthDp = width;
     _windowDrag = enabled;
-    FlutterOverlayWindow.resizeOverlay(width, kOverlayHeightDp, enabled);
+    unawaited(_resize(width, enabled));
+  }
+
+  Future<void> _resize(int width, bool drag) async {
+    try {
+      final done = await FlutterOverlayWindow.resizeOverlay(
+        width,
+        kOverlayHeightDp,
+        drag,
+      );
+      if (done == false) _windowWidthDp = 0; // try again on the next update
+    } catch (_) {
+      _windowWidthDp = 0;
+    }
+    // Not while a drag is armed: the main app would move us under the finger.
+    if (!drag) _send('window', {'width': width});
   }
 
   void _setDrag(bool enabled) => _syncWindow(drag: enabled);
@@ -206,6 +236,8 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
       _dragArmed = false;
       _setDrag(false);
       setState(() {});
+      // Make sure it was not dragged out of the screen.
+      _send('window', {'width': _windowWidthDp});
       return;
     }
     if (!_pressed) return;
@@ -310,6 +342,8 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
         ? Colors.lightBlueAccent
         : blocked
         ? Colors.redAccent
+        : _voiceProblem
+        ? Colors.amber
         : active
         ? _kBrandGreen
         : _kIdleGreen;
@@ -362,25 +396,35 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
-              color: active ? _kBrandGreen : const Color(0xCC111A24),
+              color: _voiceProblem
+                  ? Colors.amber
+                  : active
+                  ? _kBrandGreen
+                  : const Color(0xCC111A24),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  active ? Icons.campaign : Icons.tag,
+                  _voiceProblem
+                      ? Icons.warning_amber
+                      : active
+                      ? Icons.campaign
+                      : Icons.tag,
                   size: 14,
-                  color: active ? Colors.black : Colors.white70,
+                  color: active || _voiceProblem ? Colors.black : Colors.white70,
                 ),
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
-                    channel,
+                    _voiceProblem ? 'Not sending: open app' : channel,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: active ? Colors.black : Colors.white,
+                      color: active || _voiceProblem
+                          ? Colors.black
+                          : Colors.white,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       decoration: TextDecoration.none,
@@ -398,6 +442,13 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
+          // Channel name above the button. The slot is always there so the
+          // button does not jump when the label appears.
+          SizedBox(
+            height: 24,
+            child: Align(alignment: Alignment.centerRight, child: channelLabel),
+          ),
+          const SizedBox(height: 2),
           SizedBox(
             height: 88,
             child: Row(
@@ -405,16 +456,29 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
               mainAxisAlignment: MainAxisAlignment.end,
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                for (final u in _users)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: _avatar(u),
+                // Avatars give way first: the button must never be clipped,
+                // not even while the window is still too narrow for them.
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    child: Row(
+                      children: [
+                        for (final u in _users)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: _avatar(u),
+                          ),
+                        if (extra > 0)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: _moreChip(extra),
+                          ),
+                      ],
+                    ),
                   ),
-                if (extra > 0)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: _moreChip(extra),
-                  ),
+                ),
                 SizedBox(
                   width: 88,
                   height: 88,
@@ -423,10 +487,6 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
               ],
             ),
           ),
-          if (channelLabel != null) ...[
-            const SizedBox(height: 2),
-            channelLabel,
-          ],
         ],
       ),
     );

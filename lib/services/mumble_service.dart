@@ -9,6 +9,7 @@ import 'package:rumble/models/certificate.dart';
 import 'package:rumble/models/chat_message.dart';
 import 'package:rumble/models/server.dart';
 import 'package:rumble/services/settings_service.dart';
+import 'package:rumble/services/voice_debug_log.dart';
 import 'package:rumble/src/rust/api/client.dart';
 import 'package:rumble/src/rust/mumble/config.dart';
 import 'package:rumble/src/rust/mumble/hardware/audio.dart';
@@ -50,6 +51,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   void Function(MumbleServer)? onServerUpdated;
   bool _audioInitialized = false;
   bool _echoCancellationEnabled = false;
+
+  // "My voice is not getting through" (reported by the audio engine).
+  final VoiceDebugLog _voiceLog = VoiceDebugLog();
+  String? _voiceProblem;
+  bool _voiceRestartPending = false;
 
   // Trackers to avoid adding duplicate listeners
   final Set<int> _trackedUserListeners = {};
@@ -96,6 +102,31 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   Stream<double> get volumeStream => const Stream.empty();
 
+  /// `suppressed`, `no_mic_audio`, `not_sent`, `crashed`, `recovered` or null.
+  String? get voiceProblem => _voiceProblem;
+  bool get voiceRestartPending => _voiceRestartPending;
+  String get voiceDebugText => _voiceLog.text;
+
+  void _onVoiceProblem(String kind, String details) {
+    _voiceLog.add('$kind $details ptt=$_isLocalPttActive');
+    _voiceProblem = kind;
+    _voiceRestartPending = false;
+    notifyListeners();
+  }
+
+  Future<void> restartVoiceProcessing() async {
+    _voiceLog.add('restart requested after ${_voiceProblem ?? 'nothing'}');
+    _voiceRestartPending = true;
+    notifyListeners();
+    await _rustEngine.restartVoiceProcessing();
+  }
+
+  void dismissVoiceProblem() {
+    _voiceProblem = null;
+    _voiceRestartPending = false;
+    notifyListeners();
+  }
+
   Future<void> initialize(
     SettingsService settings,
     double inputGain,
@@ -129,6 +160,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           _error = reason;
           disconnect();
         },
+        voiceProblem: _onVoiceProblem,
       );
     });
 
@@ -292,6 +324,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _trackedUserListeners.clear();
       _trackedChannelListeners.clear();
       _audioInitialized = false;
+      _voiceProblem = null;
+      _voiceRestartPending = false;
       notifyListeners();
       developer.log('MumbleService: Disconnected.', name: 'MumbleService');
     }

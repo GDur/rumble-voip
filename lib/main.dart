@@ -32,6 +32,7 @@ import 'package:rumble/components/settings/settings_dialog.dart';
 import 'package:rumble/components/permission_banner.dart';
 import 'package:rumble/components/hotkey_recorder.dart';
 import 'package:rumble/components/chat_view.dart';
+import 'package:rumble/components/voice_problem_banner.dart';
 import 'package:rumble/models/hotkey_action.dart';
 import 'package:rumble/services/connectivity_service.dart';
 import 'package:rumble/src/rust/frb_generated.dart';
@@ -178,6 +179,9 @@ void main() async {
               SettingsService,
               OverlayPttService
             >(
+              // Must exist from the start: it shows the floating button, but
+              // otherwise nothing reads it until the settings are opened.
+              lazy: false,
               create: (context) => OverlayPttService(
                 Provider.of<MumbleService>(context, listen: false),
                 Provider.of<SettingsService>(context, listen: false),
@@ -870,6 +874,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 },
               ),
             ),
+            if (mumbleService.isConnected &&
+                mumbleService.voiceProblem != null)
+              VoiceProblemBanner(service: mumbleService),
             if (mumbleService.isConnected)
               _buildBottomBar(mumbleService, isSlim),
           ],

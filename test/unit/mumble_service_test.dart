@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:rumble/src/rust/api/client.dart';
 import '../test_utils.dart';
 
 void main() {
@@ -60,5 +63,37 @@ void main() {
     expect(mumbleService.isDeafened, isFalse);
     mumbleService.toggleDeafen();
     expect(mumbleService.isDeafened, isFalse);
+  });
+
+  test('voice problem is reported and processing can be restarted', () async {
+    final engine = MockRustAudioEngine();
+    final lister = MockDeviceLister();
+    final events = StreamController<AudioEvent>();
+    when(() => engine.getEventStream()).thenAnswer((_) => events.stream);
+    when(() => engine.setConfig(config: any(named: 'config'))).thenAnswer((_) async {});
+    when(() => engine.setInputGain(gain: any(named: 'gain'))).thenAnswer((_) async {});
+    when(() => engine.setOutputVolume(volume: any(named: 'volume'))).thenAnswer((_) async {});
+    when(() => engine.restartVoiceProcessing()).thenAnswer((_) async {});
+    when(() => lister.listInputDevices()).thenAnswer((_) async => []);
+    when(() => lister.listOutputDevices()).thenAnswer((_) async => []);
+    SharedPreferences.setMockInitialValues({});
+    final settings = SettingsService(await SharedPreferences.getInstance());
+    final service = MumbleService(rustEngine: engine, deviceLister: lister);
+    await service.initialize(settings, 1.0, 1.0, null, null);
+
+    events.add(const AudioEvent.voiceProblem('suppressed', 'aec=true'));
+    await Future<void>.delayed(Duration.zero);
+    expect(service.voiceProblem, 'suppressed');
+    expect(service.voiceDebugText, contains('suppressed aec=true'));
+
+    await service.restartVoiceProcessing();
+    expect(service.voiceRestartPending, isTrue);
+    verify(() => engine.restartVoiceProcessing()).called(1);
+
+    events.add(const AudioEvent.voiceProblem('recovered', ''));
+    await Future<void>.delayed(Duration.zero);
+    expect(service.voiceProblem, 'recovered');
+    expect(service.voiceRestartPending, isFalse);
+    await events.close();
   });
 }

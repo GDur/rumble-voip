@@ -1,15 +1,18 @@
 pub mod capture;
 pub mod playback;
 pub mod user_stream;
+pub mod watchdog;
 
 use crate::api::client::AudioEvent;
 use crate::mumble::config::{MumbleConfig, RbConsumer, RbProducer};
 use crate::mumble::dsp::capture::CapturePipeline;
 use crate::mumble::dsp::playback::PlaybackMixer;
-use crossbeam_channel::{select, Receiver};
+use crate::mumble::dsp::watchdog::{VoiceStatus, VoiceWatchdog};
+use crossbeam_channel::{select, Receiver, RecvTimeoutError};
 use ringbuf::traits::{Consumer, Observer, Producer};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Internally and on the wire the sample rate is always 48khz
 pub const INTERNAL_SAMPLE_RATE: u32 = 48000;
@@ -80,6 +83,8 @@ pub fn spawn_encode_thread(
     config_arc: Arc<std::sync::Mutex<MumbleConfig>>,
     mut debug_inject_rx: tokio::sync::mpsc::Receiver<Vec<f32>>,
     aec_rx: Receiver<[f32; INTERNAL_FRAME_SIZE]>,
+    event_sink: crate::frb_generated::StreamSink<AudioEvent>,
+    restart_generation: Arc<AtomicU32>,
 ) {
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
@@ -87,9 +92,25 @@ pub fn spawn_encode_thread(
         let mut was_ptt = false;
         let mut last_aec = initial_config.echo_cancellation;
 
+        let mut watchdog = VoiceWatchdog::default();
+        let mut seen_generation = restart_generation.load(Ordering::Relaxed);
+
         loop {
-            if input_notify.recv().is_err() {
-                break;
+            // Time out so a dead input stream is still noticed by the watchdog.
+            match input_notify.recv_timeout(Duration::from_millis(500)) {
+                Ok(()) | Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
+
+            // The user asked to restart the voice processing (AEC & co).
+            let generation = restart_generation.load(Ordering::Relaxed);
+            if generation != seen_generation {
+                seen_generation = generation;
+                let config = config_arc.lock().unwrap().clone();
+                last_aec = config.echo_cancellation;
+                pipeline = CapturePipeline::new(input_rate, &config);
+                while aec_rx.try_recv().is_ok() {}
+                watchdog.restarted();
             }
 
             let mut tmp = [0.0; 2048];
@@ -112,23 +133,64 @@ pub fn spawn_encode_thread(
 
             let ptt = ptt_active.load(Ordering::Relaxed);
             if ptt {
-                if !was_ptt {
-                    was_ptt = true;
+                was_ptt = true;
+            } else if was_ptt {
+                was_ptt = false;
+                // Send an empty packet to signal end of transmission.
+                let _ = network_tx.try_send(AudioPacket::new(heapless::Vec::new(), true));
+                // Reset encoder state for a fresh start on next PTT
+                pipeline.reset_encoder();
+            }
+
+            // Even if not sending, we still process the capture data to keep AEC
+            // synced and consume any pending reference frames. A panic in there
+            // must not silently end this thread: rebuild and report instead.
+            let processed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                pipeline.process(ptt, &aec_rx)
+            }));
+            let packets = match processed {
+                Ok(packets) => packets,
+                Err(panic) => {
+                    let reason = panic
+                        .downcast_ref::<String>()
+                        .cloned()
+                        .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                        .unwrap_or_default();
+                    let config = config_arc.lock().unwrap().clone();
+                    pipeline = CapturePipeline::new(input_rate, &config);
+                    let _ = event_sink.add(AudioEvent::VoiceProblem(
+                        "crashed".to_string(),
+                        format!("aec={} panic={reason}", config.echo_cancellation),
+                    ));
+                    continue;
                 }
-                for packet in pipeline.process(true, &aec_rx) {
-                    let _ = network_tx.try_send(packet);
+            };
+
+            let count = packets.len();
+            let mut sent = 0;
+            for packet in packets {
+                if network_tx.try_send(packet).is_ok() {
+                    sent += 1;
                 }
-            } else {
-                if was_ptt {
-                    was_ptt = false;
-                    // Send an empty packet to signal end of transmission.
-                    let _ = network_tx.try_send(AudioPacket::new(heapless::Vec::new(), true));
-                    // Reset encoder state for a fresh start on next PTT
-                    pipeline.reset_encoder();
-                }
-                // Even if not sending, we still process the capture data to keep AEC synced
-                // and consume any pending reference frames.
-                pipeline.process(false, &aec_rx);
+            }
+
+            let levels = pipeline.take_levels();
+            if let Some(status) = watchdog.update(Instant::now(), ptt, count, sent, levels) {
+                let kind = match status {
+                    VoiceStatus::NoMicAudio => "no_mic_audio",
+                    VoiceStatus::NotSent => "not_sent",
+                    VoiceStatus::Suppressed => "suppressed",
+                    VoiceStatus::Recovered => "recovered",
+                };
+                let details = format!(
+                    "aec={last_aec} input_rms={:.4} output_rms={:.4} reference_rms={:.4} \
+                     packets={count} sent={sent} input_rate={input_rate} aec_queue={}",
+                    levels.input_rms,
+                    levels.output_rms,
+                    levels.reference_rms,
+                    aec_rx.len()
+                );
+                let _ = event_sink.add(AudioEvent::VoiceProblem(kind.to_string(), details));
             }
         }
     });

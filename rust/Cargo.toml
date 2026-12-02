@@ -23,8 +23,8 @@ webpki-roots = "1.0.6"
 
 # Audio Processing
 cpal = "0.17.3"
-sonora = "0.1"
-sonora-common-audio = "0.1.0"
+sonora = "0.3"
+sonora-common-audio = "0.3.0"
 opus-head-sys = "0.1.0"
 ringbuf = "0.4.8"
 

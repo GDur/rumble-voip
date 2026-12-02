@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -1518870290;
+  int get rustContentHash => -133892609;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -106,6 +106,10 @@ abstract class RustLibApi extends BaseApi {
   });
 
   RustAudioEngine crateApiClientRustAudioEngineNew();
+
+  Future<void> crateApiClientRustAudioEngineRestartVoiceProcessing({
+    required RustAudioEngine that,
+  });
 
   Future<void> crateApiClientRustAudioEngineSetConfig({
     required RustAudioEngine that,
@@ -400,6 +404,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "RustAudioEngine_new", argNames: []);
 
   @override
+  Future<void> crateApiClientRustAudioEngineRestartVoiceProcessing({
+    required RustAudioEngine that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta:
+            kCrateApiClientRustAudioEngineRestartVoiceProcessingConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiClientRustAudioEngineRestartVoiceProcessingConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_restart_voice_processing",
+        argNames: ["that"],
+      );
+
+  @override
   Future<void> crateApiClientRustAudioEngineSetConfig({
     required RustAudioEngine that,
     required MumbleConfig config,
@@ -416,7 +458,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 8,
             port: port_,
           );
         },
@@ -454,7 +496,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 9,
             port: port_,
           );
         },
@@ -493,7 +535,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 10,
             port: port_,
           );
         },
@@ -531,7 +573,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 11,
             port: port_,
           );
         },
@@ -569,7 +611,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -609,7 +651,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 13,
             port: port_,
           );
         },
@@ -639,7 +681,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 14,
             port: port_,
           );
         },
@@ -666,7 +708,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
@@ -693,7 +735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -720,7 +762,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -747,7 +789,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -866,6 +908,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 2:
         return AudioEvent_Disconnected(dco_decode_String(raw[1]));
+      case 3:
+        return AudioEvent_VoiceProblem(
+          dco_decode_String(raw[1]),
+          dco_decode_String(raw[2]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -1140,6 +1187,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 2:
         var var_field0 = sse_decode_String(deserializer);
         return AudioEvent_Disconnected(var_field0);
+      case 3:
+        var var_field0 = sse_decode_String(deserializer);
+        var var_field1 = sse_decode_String(deserializer);
+        return AudioEvent_VoiceProblem(var_field0, var_field1);
       default:
         throw UnimplementedError('');
     }
@@ -1474,6 +1525,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case AudioEvent_Disconnected(field0: final field0):
         sse_encode_i_32(2, serializer);
         sse_encode_String(field0, serializer);
+      case AudioEvent_VoiceProblem(field0: final field0, field1: final field1):
+        sse_encode_i_32(3, serializer);
+        sse_encode_String(field0, serializer);
+        sse_encode_String(field1, serializer);
     }
   }
 
@@ -1717,6 +1772,11 @@ class RustAudioEngineImpl extends RustOpaque implements RustAudioEngine {
     encryptNonce: encryptNonce,
     decryptNonce: decryptNonce,
   );
+
+  /// Rebuilds the capture processing (echo canceller, noise suppression,
+  /// encoder) without reconnecting.
+  Future<void> restartVoiceProcessing() => RustLib.instance.api
+      .crateApiClientRustAudioEngineRestartVoiceProcessing(that: this);
 
   Future<void> setConfig({required MumbleConfig config}) => RustLib.instance.api
       .crateApiClientRustAudioEngineSetConfig(that: this, config: config);

@@ -40,6 +40,10 @@ abstract class RustAudioEngine implements RustOpaqueInterface {
   factory RustAudioEngine() =>
       RustLib.instance.api.crateApiClientRustAudioEngineNew();
 
+  /// Rebuilds the capture processing (echo canceller, noise suppression,
+  /// encoder) without reconnecting.
+  Future<void> restartVoiceProcessing();
+
   Future<void> setConfig({required MumbleConfig config});
 
   Future<void> setEchoCancellation({required bool enabled});
@@ -62,6 +66,10 @@ sealed class AudioEvent with _$AudioEvent {
       AudioEvent_UserTalking;
   const factory AudioEvent.disconnected(String field0) =
       AudioEvent_Disconnected;
+
+  /// (kind, details): the voice does not get through, or recovered.
+  const factory AudioEvent.voiceProblem(String field0, String field1) =
+      AudioEvent_VoiceProblem;
 }
 
 class MumbleChannel {

@@ -1,5 +1,6 @@
 use crate::mumble::codec::opus::OpusEncoder;
 use crate::mumble::config::MumbleConfig;
+use crate::mumble::dsp::watchdog::Levels;
 use crate::mumble::dsp::{
     AudioPacket, INTERNAL_FRAME_MS, INTERNAL_FRAME_SIZE, INTERNAL_SAMPLE_RATE,
     MAX_OPUS_PACKET_SIZE, MAX_PACKET_SAMPLES,
@@ -24,6 +25,11 @@ pub struct CapturePipeline {
     outgoing_packet_sample_count: usize,
     // Number of input samples corresponding to 10ms.
     input_samples_per_10ms: usize,
+    input_energy: f32,
+    output_energy: f32,
+    level_frames: u32,
+    reference_energy: f32,
+    reference_frames: u32,
 }
 
 impl CapturePipeline {
@@ -79,7 +85,31 @@ impl CapturePipeline {
             opus_buf,
             outgoing_packet_sample_count,
             input_samples_per_10ms: input_samples_per_frame,
+            input_energy: 0.0,
+            output_energy: 0.0,
+            level_frames: 0,
+            reference_energy: 0.0,
+            reference_frames: 0,
         }
+    }
+
+    /// Input/output levels of the frames processed since the last call.
+    pub fn take_levels(&mut self) -> Levels {
+        let samples = (self.level_frames as usize * INTERNAL_FRAME_SIZE).max(1) as f32;
+        let levels = Levels {
+            input_rms: (self.input_energy / samples).sqrt(),
+            output_rms: (self.output_energy / samples).sqrt(),
+            reference_rms: (self.reference_energy
+                / (self.reference_frames as usize * INTERNAL_FRAME_SIZE).max(1) as f32)
+                .sqrt(),
+            frames: self.level_frames,
+        };
+        self.reference_energy = 0.0;
+        self.reference_frames = 0;
+        self.input_energy = 0.0;
+        self.output_energy = 0.0;
+        self.level_frames = 0;
+        levels
     }
 
     pub fn push_pcm(&mut self, data: &[f32]) {
@@ -98,7 +128,9 @@ impl CapturePipeline {
         let input_samples_per_packet = frames_per_packet * self.input_samples_per_10ms;
 
         // Process available data into network packets
-        while self.incoming_pcm_buffer.len() >= input_samples_per_packet {
+        // Whatever doesn't fit into `packets` stays buffered for the next call
+        // (e.g. a backlog after a stall) instead of overflowing it.
+        while self.incoming_pcm_buffer.len() >= input_samples_per_packet && !packets.is_full() {
             // Buffer for a single outgoing packet
             let mut packet_data = heapless::Vec::<f32, MAX_PACKET_SAMPLES>::new();
 
@@ -107,6 +139,8 @@ impl CapturePipeline {
                 // We try to consume at least one reference frame for each capture frame to keep them in sync.
                 if let Ok(aec_frame) = aec_rx.try_recv() {
                     self.process_reverse(&aec_frame);
+                    self.reference_energy += aec_frame.iter().map(|s| s * s).sum::<f32>();
+                    self.reference_frames += 1;
                 }
 
                 let input_frame = &self.incoming_pcm_buffer[..self.input_samples_per_10ms];
@@ -125,6 +159,10 @@ impl CapturePipeline {
                 self.apm
                     .process_capture_f32(&[&frame_48k], &mut [&mut processed_frame])
                     .expect("APM capture processing failed");
+
+                self.input_energy += frame_48k.iter().map(|s| s * s).sum::<f32>();
+                self.output_energy += processed_frame.iter().map(|s| s * s).sum::<f32>();
+                self.level_frames += 1;
 
                 // Add to packet data if we are sending voice
                 if send_voice {
@@ -203,5 +241,64 @@ impl CapturePipeline {
             high_pass_filter: Some(HighPassFilter::default()),
             ..Default::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Speech-like signal: harmonics with a syllable envelope.
+    fn voice(n: usize, f0: f32, rate: f32, amp: f32) -> f32 {
+        let t = n as f32 / 48000.0;
+        let env = (std::f32::consts::PI * rate * t).sin().abs().powi(2);
+        let mut s = 0.0;
+        for h in 1..12 {
+            let f = f0 * (1.0 + 0.03 * (7.0 * t).sin()) * h as f32;
+            s += (2.0 * std::f32::consts::PI * f * t).sin() / h as f32;
+        }
+        amp * env * s
+    }
+
+    /// Regression: sonora 0.1.0 panicked inside the echo canceller when its
+    /// filter shrank, which silently killed the microphone thread.
+    #[test]
+    fn echo_canceller_survives_and_keeps_the_voice() {
+        let mut apm = AudioProcessing::builder()
+            .config(CapturePipeline::build_apm_config(true))
+            .capture_config(StreamConfig::new(48000, 1))
+            .render_config(StreamConfig::new(48000, 1))
+            .build();
+        let (mut e_in, mut e_out) = (0.0f64, 0.0f64);
+        for f in 0..3000 {
+            let mut far = [0.0f32; INTERNAL_FRAME_SIZE];
+            let mut mic = [0.0f32; INTERNAL_FRAME_SIZE];
+            for i in 0..INTERNAL_FRAME_SIZE {
+                let n = f * INTERNAL_FRAME_SIZE + i;
+                far[i] = voice(n, 210.0, 3.1, 0.2);
+                let near = voice(n, 130.0, 2.3, 0.1);
+                let echo = if n >= 4800 {
+                    0.6 * voice(n - 4800, 210.0, 3.1, 0.2)
+                } else {
+                    0.0
+                };
+                mic[i] = near + echo;
+                e_in += (near as f64).powi(2);
+            }
+            let mut out = [0.0f32; INTERNAL_FRAME_SIZE];
+            apm.process_render_f32(&[&far], &mut [&mut out]).unwrap();
+            apm.process_capture_f32(&[&mic], &mut [&mut out]).unwrap();
+            e_out += out.iter().map(|s| (*s as f64).powi(2)).sum::<f64>();
+        }
+        assert!(e_out > e_in * 0.5, "voice was suppressed");
+    }
+
+    #[test]
+    fn backlog_after_a_stall_does_not_overflow() {
+        let mut pipeline = CapturePipeline::new(48000, &MumbleConfig::default());
+        let (_tx, rx) = crossbeam_channel::bounded(1);
+        pipeline.push_pcm(&vec![0.0; INTERNAL_FRAME_SIZE * 20]);
+        assert_eq!(pipeline.process(true, &rx).len(), 16);
+        assert_eq!(pipeline.process(true, &rx).len(), 4);
     }
 }

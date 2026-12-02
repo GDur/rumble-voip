@@ -18,6 +18,8 @@ pub enum AudioEvent {
     AudioVolume(f32),
     UserTalking(u32, bool),
     Disconnected(String),
+    /// (kind, details): the voice does not get through, or recovered.
+    VoiceProblem(String, String),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -66,6 +68,7 @@ pub struct RustAudioEngine {
     _active_audio: Arc<Mutex<Option<crate::mumble::hardware::audio::AudioBackend>>>,
     debug_inject_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     debug_record_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
+    voice_restart: Arc<std::sync::atomic::AtomicU32>,
 }
 
 impl RustAudioEngine {
@@ -86,6 +89,7 @@ impl RustAudioEngine {
             )),
             event_sink: Arc::new(std::sync::Mutex::new(None)),
             voice_cmd_tx: Arc::new(Mutex::new(None)),
+            voice_restart: Arc::new(std::sync::atomic::AtomicU32::new(0)),
             ptt_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             current_rms: Arc::new(std::sync::atomic::AtomicU32::new(0.0f32.to_bits())),
             global_volume: Arc::new(std::sync::atomic::AtomicU32::new(1.0f32.to_bits())),
@@ -242,6 +246,8 @@ impl RustAudioEngine {
             self.config.clone(),
             inj_rx,
             aec_rx,
+            event_sink.clone(),
+            self.voice_restart.clone(),
         );
 
         crate::mumble::dsp::spawn_decode_thread(
@@ -298,6 +304,13 @@ impl RustAudioEngine {
 
     pub fn set_user_volume(&self, session_id: u32, volume: f32) {
         let _ = self.vol_cmd_tx.send((session_id, volume));
+    }
+
+    /// Rebuilds the capture processing (echo canceller, noise suppression,
+    /// encoder) without reconnecting.
+    pub fn restart_voice_processing(&self) {
+        self.voice_restart
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn set_echo_cancellation(&self, enabled: bool) {
