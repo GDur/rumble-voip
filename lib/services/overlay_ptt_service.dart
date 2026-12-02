@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import 'package:rumble/overlay/overlay_ipc.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/settings_service.dart';
 
@@ -12,13 +15,12 @@ import 'package:rumble/services/settings_service.dart';
 ///
 /// The overlay runs its own Flutter engine (see lib/overlay/overlay_main.dart)
 /// and cannot see [MumbleService] directly, so state and actions are relayed
-/// as small JSON messages via `FlutterOverlayWindow.shareData` /
-/// `FlutterOverlayWindow.overlayListener`.
+/// as small JSON messages over `IsolateNameServer` ports (see overlay_ipc.dart).
 class OverlayPttService extends ChangeNotifier {
   final MumbleService _mumbleService;
   final SettingsService _settingsService;
 
-  StreamSubscription<dynamic>? _overlaySub;
+  ReceivePort? _fromOverlay;
   bool _isActive = false;
 
   bool get isActive => _isActive;
@@ -48,21 +50,28 @@ class OverlayPttService extends ChangeNotifier {
       }
     }
 
+    _openPort();
+
     if (!_isActive) {
+      final views = PlatformDispatcher.instance.views;
+      final dpr = views.isEmpty ? 3.0 : views.first.devicePixelRatio;
+      final windowPx = (kOverlayWindowDp * dpr).round();
       await FlutterOverlayWindow.showOverlay(
-        height: 140,
-        width: 140,
+        // Window size (px). Large enough for the pressed (enlarged) button.
+        height: windowPx,
+        width: windowPx,
         alignment: OverlayAlignment.centerRight,
         flag: OverlayFlag.defaultFlag,
         visibility: NotificationVisibility.visibilityPublic,
         positionGravity: PositionGravity.auto,
-        enableDrag: true,
+        // Drag is only switched on briefly by the overlay after a quick tap
+        // (tap, then press-and-drag moves it); a plain press is push-to-talk.
+        enableDrag: false,
         overlayTitle: 'Rumble PTT',
         overlayContent: 'Floating push-to-talk button is active',
       );
     }
 
-    _overlaySub ??= FlutterOverlayWindow.overlayListener.listen(_onOverlayMessage);
     _isActive = true;
     notifyListeners();
     _pushStateToOverlay();
@@ -71,8 +80,7 @@ class OverlayPttService extends ChangeNotifier {
 
   Future<void> disable() async {
     if (!isSupported) return;
-    await _overlaySub?.cancel();
-    _overlaySub = null;
+    _closePort();
     if (_isActive) {
       await FlutterOverlayWindow.closeOverlay();
     }
@@ -85,6 +93,10 @@ class OverlayPttService extends ChangeNotifier {
       final data = message is String ? jsonDecode(message) : message;
       if (data is! Map) return;
       switch (data['action']) {
+        case 'hello':
+          // The overlay just (re)started: give it the current state.
+          _pushStateToOverlay();
+          break;
         case 'start':
           _mumbleService.startPushToTalk();
           break;
@@ -99,7 +111,8 @@ class OverlayPttService extends ChangeNotifier {
 
   void _pushStateToOverlay() {
     if (!_isActive) return;
-    FlutterOverlayWindow.shareData(
+    final port = IsolateNameServer.lookupPortByName(kMainToOverlayPort);
+    port?.send(
       jsonEncode({
         'isTalking': _mumbleService.isTalking,
         'isMuted': _mumbleService.isMuted,
@@ -108,10 +121,24 @@ class OverlayPttService extends ChangeNotifier {
     );
   }
 
+  void _openPort() {
+    _closePort();
+    final port = ReceivePort();
+    IsolateNameServer.registerPortWithName(port.sendPort, kOverlayToMainPort);
+    port.listen(_onOverlayMessage);
+    _fromOverlay = port;
+  }
+
+  void _closePort() {
+    _fromOverlay?.close();
+    _fromOverlay = null;
+    IsolateNameServer.removePortNameMapping(kOverlayToMainPort);
+  }
+
   @override
   void dispose() {
     _mumbleService.removeListener(_pushStateToOverlay);
-    _overlaySub?.cancel();
+    _closePort();
     super.dispose();
   }
 }
