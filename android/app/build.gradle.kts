@@ -34,6 +34,15 @@ android {
         }
     }
 
+    packaging {
+        jniLibs {
+            // Native libs (libmpv, rust lib) are loaded from the extracted
+            // files; AGP 9 wants this here instead of
+            // android:extractNativeLibs in the manifest.
+            useLegacyPackaging = true
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
