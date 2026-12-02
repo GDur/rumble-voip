@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.24.0] - 2026-12-02
+- feat(android): floating push-to-talk button over other apps, with channel members and talk indicator; fix Android release build
+
 ## [0.23.10] - 2026-08-20
 - fix: use flutter compileSdkVersion to resolve AAR metadata mismatch
 
