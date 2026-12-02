@@ -7,5 +7,10 @@
 const String kOverlayToMainPort = 'rumble.overlay.to_main';
 const String kMainToOverlayPort = 'rumble.overlay.to_overlay';
 
-/// Overlay window size in dp. Big enough for the enlarged (pressed) button.
+/// Overlay window size in dp. The height is fixed (button row + channel label);
+/// the width grows with the number of user avatars shown next to the button.
 const int kOverlayWindowDp = 100;
+const int kOverlayHeightDp = 130;
+
+/// How many other users are shown as avatars (the rest becomes a "+N" chip).
+const int kOverlayMaxUsers = 5;

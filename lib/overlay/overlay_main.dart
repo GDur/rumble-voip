@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -47,11 +48,32 @@ class _OverlayPttButton extends StatefulWidget {
   State<_OverlayPttButton> createState() => _OverlayPttButtonState();
 }
 
+class _OverlayUser {
+  const _OverlayUser({
+    required this.session,
+    required this.name,
+    required this.talking,
+    this.avKey,
+  });
+
+  final int session;
+  final String name;
+  final bool talking;
+  final int? avKey;
+}
+
 class _OverlayPttButtonState extends State<_OverlayPttButton> {
   ReceivePort? _port;
   bool _isTalking = false;
   bool _isMuted = false;
   bool _isSuppressed = false;
+
+  // Who is around: other users in my channel, and the channel I talk into.
+  bool _connected = false;
+  String? _channel;
+  int _otherCount = 0;
+  List<_OverlayUser> _users = const [];
+  final Map<int, ({int key, Uint8List bytes})> _avatars = {};
 
   /// Finger is on the button for push-to-talk. Tracked locally so the button
   /// reacts instantly, independent of the round trip through the main app.
@@ -66,6 +88,9 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
 
   Timer? _disarmTimer;
   final Stopwatch _holdWatch = Stopwatch();
+
+  int _windowWidthDp = kOverlayWindowDp;
+  bool _windowDrag = false;
 
   static const Duration _tapMax = Duration(milliseconds: 300);
   static const Duration _armWindow = Duration(milliseconds: 400);
@@ -85,15 +110,49 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
     try {
       final data = message is String ? jsonDecode(message) : message;
       if (data is! Map) return;
+
+      final avatars = data['avatars'];
+      if (avatars is Map) {
+        // Bytes arrive only when new/changed; the key comes with the user.
+        for (final e in avatars.entries) {
+          _pendingAvatars[e.key as int] = e.value as Uint8List;
+        }
+      }
+      final users = <_OverlayUser>[];
+      for (final u in (data['users'] as List? ?? const [])) {
+        u as Map;
+        final session = u['session'] as int;
+        final avKey = u['avKey'] as int?;
+        final fresh = _pendingAvatars.remove(session);
+        if (fresh != null && avKey != null) {
+          _avatars[session] = (key: avKey, bytes: fresh);
+        }
+        users.add(
+          _OverlayUser(
+            session: session,
+            name: (u['name'] as String?) ?? '',
+            talking: u['talking'] == true,
+            avKey: avKey,
+          ),
+        );
+      }
+      _pendingAvatars.clear();
       setState(() {
         _isTalking = data['isTalking'] == true;
         _isMuted = data['isMuted'] == true;
         _isSuppressed = data['isSuppressed'] == true;
+        _connected = data['connected'] == true;
+        _channel = data['channel'] as String?;
+        _otherCount = (data['otherCount'] as int?) ?? users.length;
+        _users = users;
       });
+      _syncWindow();
     } catch (_) {
       // Ignore malformed messages from the main isolate.
     }
   }
+
+  final Map<int, Uint8List> _pendingAvatars = {};
 
   void _send(String action) {
     IsolateNameServer.lookupPortByName(
@@ -101,13 +160,23 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
     )?.send(jsonEncode({'action': action}));
   }
 
-  void _setDrag(bool enabled) {
-    FlutterOverlayWindow.resizeOverlay(
-      kOverlayWindowDp,
-      kOverlayWindowDp,
-      enabled,
-    );
+  /// Window width follows the number of avatars next to the button.
+  int get _desiredWidthDp {
+    if (!_connected) return kOverlayWindowDp;
+    final avatars = _users.length + (_otherCount > _users.length ? 1 : 0);
+    return (100 + avatars * 40).clamp(150, 340);
   }
+
+  void _syncWindow({bool? drag}) {
+    final width = _desiredWidthDp;
+    final enabled = drag ?? _windowDrag;
+    if (width == _windowWidthDp && enabled == _windowDrag) return;
+    _windowWidthDp = width;
+    _windowDrag = enabled;
+    FlutterOverlayWindow.resizeOverlay(width, kOverlayHeightDp, enabled);
+  }
+
+  void _setDrag(bool enabled) => _syncWindow(drag: enabled);
 
   void _disarm() {
     _disarmTimer?.cancel();
@@ -159,6 +228,79 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
     super.dispose();
   }
 
+  Widget _avatar(_OverlayUser u) {
+    final trimmed = u.name.trim();
+    final initial = trimmed.isEmpty
+        ? '?'
+        : String.fromCharCode(trimmed.runes.first).toUpperCase();
+    final cached = _avatars[u.session];
+    final bytes = (cached != null && cached.key == u.avKey)
+        ? cached.bytes
+        : null;
+    final letter = Center(
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w700,
+          decoration: TextDecoration.none,
+        ),
+      ),
+    );
+    final double size = u.talking ? 42 : 34;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFF22303F),
+        border: Border.all(
+          color: u.talking ? _kBrandGreen : Colors.white30,
+          width: u.talking ? 3 : 1.5,
+        ),
+        boxShadow: u.talking
+            ? [
+                BoxShadow(
+                  color: _kBrandGreen.withValues(alpha: 0.6),
+                  blurRadius: 12,
+                ),
+              ]
+            : const [],
+      ),
+      child: ClipOval(
+        child: bytes != null
+            ? Image.memory(
+                bytes,
+                fit: BoxFit.cover,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => letter,
+              )
+            : letter,
+      ),
+    );
+  }
+
+  Widget _moreChip(int extra) => Container(
+    width: 34,
+    height: 34,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(
+      shape: BoxShape.circle,
+      color: Color(0xFF22303F),
+    ),
+    child: Text(
+      '+$extra',
+      style: const TextStyle(
+        color: Colors.white70,
+        fontSize: 12,
+        fontWeight: FontWeight.w700,
+        decoration: TextDecoration.none,
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final bool blocked = _isMuted || _isSuppressed;
@@ -179,37 +321,113 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
         ? 84
         : 52;
 
-    return Center(
-      child: Listener(
-        onPointerDown: (_) => _onDown(),
-        onPointerUp: (_) => _onUp(),
-        onPointerCancel: (_) => _onUp(),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-          width: size,
-          height: size,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: color.withValues(alpha: active || _moving ? 0.95 : 0.8),
-            boxShadow: [
-              BoxShadow(
-                color: color.withValues(alpha: active || _moving ? 0.6 : 0.25),
-                blurRadius: active || _moving ? 20 : 6,
-              ),
-            ],
-          ),
-          child: Icon(
-            _moving
-                ? Icons.open_with
-                // Crossed-out mic until the button is actually transmitting.
-                : active
-                ? Icons.mic
-                : Icons.mic_off,
-            color: active || _moving ? Colors.black : Colors.white,
-            size: active ? 40 : 26,
-          ),
+    final button = Listener(
+      onPointerDown: (_) => _onDown(),
+      onPointerUp: (_) => _onUp(),
+      onPointerCancel: (_) => _onUp(),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color.withValues(alpha: active || _moving ? 0.95 : 0.8),
+          boxShadow: [
+            BoxShadow(
+              color: color.withValues(alpha: active || _moving ? 0.6 : 0.25),
+              blurRadius: active || _moving ? 20 : 6,
+            ),
+          ],
         ),
+        child: Icon(
+          _moving
+              ? Icons.open_with
+              // Crossed-out mic until the button is actually transmitting.
+              : active
+              ? Icons.mic
+              : Icons.mic_off,
+          color: active || _moving ? Colors.black : Colors.white,
+          size: active ? 40 : 26,
+        ),
+      ),
+    );
+
+    final int extra = _otherCount - _users.length;
+
+    // Channel label: always visible while connected, so you know where you
+    // are; highlighted while you transmit into it.
+    final channel = _channel;
+    final Widget? channelLabel = (_connected && channel != null)
+        ? Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: active ? _kBrandGreen : const Color(0xCC111A24),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  active ? Icons.campaign : Icons.tag,
+                  size: 14,
+                  color: active ? Colors.black : Colors.white70,
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    channel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: active ? Colors.black : Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          SizedBox(
+            height: 88,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                for (final u in _users)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: _avatar(u),
+                  ),
+                if (extra > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: _moreChip(extra),
+                  ),
+                SizedBox(
+                  width: 88,
+                  height: 88,
+                  child: Center(child: button),
+                ),
+              ],
+            ),
+          ),
+          if (channelLabel != null) ...[
+            const SizedBox(height: 2),
+            channelLabel,
+          ],
+        ],
       ),
     );
   }

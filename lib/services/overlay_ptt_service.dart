@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -21,6 +22,10 @@ class OverlayPttService extends ChangeNotifier {
   final SettingsService _settingsService;
 
   ReceivePort? _fromOverlay;
+
+  /// session -> content key of the avatar the overlay already has, so avatar
+  /// bytes are only sent once (and again after the overlay says hello).
+  final Map<int, int> _sentAvatars = {};
   bool _isActive = false;
 
   bool get isActive => _isActive;
@@ -56,9 +61,10 @@ class OverlayPttService extends ChangeNotifier {
       final views = PlatformDispatcher.instance.views;
       final dpr = views.isEmpty ? 3.0 : views.first.devicePixelRatio;
       final windowPx = (kOverlayWindowDp * dpr).round();
+      final windowHeightPx = (kOverlayHeightDp * dpr).round();
       await FlutterOverlayWindow.showOverlay(
         // Window size (px). Large enough for the pressed (enlarged) button.
-        height: windowPx,
+        height: windowHeightPx,
         width: windowPx,
         alignment: OverlayAlignment.centerRight,
         flag: OverlayFlag.defaultFlag,
@@ -94,7 +100,8 @@ class OverlayPttService extends ChangeNotifier {
       if (data is! Map) return;
       switch (data['action']) {
         case 'hello':
-          // The overlay just (re)started: give it the current state.
+          // The overlay just (re)started: give it the full current state.
+          _sentAvatars.clear();
           _pushStateToOverlay();
           break;
         case 'start':
@@ -109,16 +116,66 @@ class OverlayPttService extends ChangeNotifier {
     }
   }
 
+  static int _avatarKey(Uint8List a) =>
+      Object.hash(a.length, a.first, a[a.length ~/ 2], a.last);
+
   void _pushStateToOverlay() {
     if (!_isActive) return;
     final port = IsolateNameServer.lookupPortByName(kMainToOverlayPort);
-    port?.send(
-      jsonEncode({
-        'isTalking': _mumbleService.isTalking,
-        'isMuted': _mumbleService.isMuted,
-        'isSuppressed': _mumbleService.isSuppressed,
-      }),
-    );
+    if (port == null) return;
+
+    final self = _mumbleService.self;
+    String? channel;
+    final users = <Map<String, Object?>>[];
+    final avatars = <int, Uint8List>{};
+    var otherCount = 0;
+
+    if (_mumbleService.isConnected && self != null) {
+      try {
+        channel = _mumbleService.currentChannelName;
+      } catch (_) {
+        channel = null;
+      }
+      final talking = _mumbleService.talkingUsers;
+      final others =
+          _mumbleService.users
+              .where(
+                (u) => u.channelId == self.channelId && u.session != self.session,
+              )
+              .toList()
+            ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      otherCount = others.length;
+      for (final u in others.take(kOverlayMaxUsers)) {
+        final av = u.avatar;
+        int? key;
+        if (av != null && av.isNotEmpty) {
+          key = _avatarKey(av);
+          if (_sentAvatars[u.session] != key) {
+            avatars[u.session] = av;
+            _sentAvatars[u.session] = key;
+          }
+        }
+        users.add({
+          'session': u.session,
+          'name': u.name,
+          'talking': talking[u.session] == true,
+          'avKey': key,
+        });
+      }
+    } else {
+      _sentAvatars.clear();
+    }
+
+    port.send({
+      'isTalking': _mumbleService.isTalking,
+      'isMuted': _mumbleService.isMuted,
+      'isSuppressed': _mumbleService.isSuppressed,
+      'connected': _mumbleService.isConnected,
+      'channel': channel,
+      'otherCount': otherCount,
+      'users': users,
+      'avatars': avatars,
+    });
   }
 
   void _openPort() {
