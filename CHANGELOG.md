@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.24.1] - 2026-12-03
+- fix: voice neither sent nor heard on some connections (IPv4/IPv6, large packets); warn with the reason when the voice connection fails; detect silent voice and offer a restart; keep the floating push-to-talk button visible with the channel name above it
+
 ## [0.24.0] - 2026-12-02
 - feat(android): floating push-to-talk button over other apps, with channel members and talk indicator; fix Android release build
 
