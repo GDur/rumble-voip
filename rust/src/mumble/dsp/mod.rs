@@ -184,11 +184,13 @@ pub fn spawn_encode_thread(
                 };
                 let details = format!(
                     "aec={last_aec} input_rms={:.4} output_rms={:.4} reference_rms={:.4} \
-                     packets={count} sent={sent} input_rate={input_rate} aec_queue={}",
+                     packets={count} sent={sent} input_rate={input_rate} aec_queue={} \
+                     voice_channel_closed={}",
                     levels.input_rms,
                     levels.output_rms,
                     levels.reference_rms,
-                    aec_rx.len()
+                    aec_rx.len(),
+                    network_tx.is_closed()
                 );
                 let _ = event_sink.add(AudioEvent::VoiceProblem(kind.to_string(), details));
             }

@@ -15,6 +15,9 @@ class VoiceProblemBanner extends StatelessWidget {
     }
     return switch (service.voiceProblem) {
       'recovered' => 'Your voice is getting through again.',
+      'voice_channel' =>
+        'The voice connection failed, so you cannot send or hear. '
+            'Leave the server and join again.',
       'no_mic_audio' =>
         'No sound arrives from the microphone. If a restart does not help, reconnect.',
       'not_sent' =>
@@ -31,6 +34,8 @@ class VoiceProblemBanner extends StatelessWidget {
     final theme = ShadTheme.of(context);
     final ok = service.voiceProblem == 'recovered';
     final accent = ok ? Colors.green : Colors.amber;
+    // Restarting the voice processing cannot repair the connection.
+    final canRestart = !ok && service.voiceProblem != 'voice_channel';
 
     return Container(
       width: double.infinity,
@@ -55,7 +60,7 @@ class VoiceProblemBanner extends StatelessWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
-              if (!ok)
+              if (canRestart)
                 ShadButton(
                   size: ShadButtonSize.sm,
                   onPressed: service.restartVoiceProcessing,
