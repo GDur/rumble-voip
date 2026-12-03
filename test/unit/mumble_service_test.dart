@@ -94,6 +94,13 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(service.voiceProblem, 'recovered');
     expect(service.voiceRestartPending, isFalse);
+
+    // The cause stays on screen when its follow-up warning arrives.
+    events.add(const AudioEvent.voiceProblem('voice_channel', 'UDP failed'));
+    events.add(const AudioEvent.voiceProblem('not_sent', 'sent=0'));
+    await Future<void>.delayed(Duration.zero);
+    expect(service.voiceProblem, 'voice_channel');
+    expect(service.voiceDebugText, contains('not_sent sent=0'));
     await events.close();
   });
 }

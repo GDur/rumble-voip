@@ -174,21 +174,35 @@ impl RustAudioEngine {
             *v_guard = Some(v_tx);
         }
 
+        let event_sink = self
+            .event_sink
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or("Event sink not set".to_string())?;
+
         let host_clone = host.clone();
         let port_clone = port;
+        let voice_events = event_sink.clone();
 
         self.runtime.spawn(async move {
-            if let Err(e) = crate::mumble::net::voice::VoiceChannel::run(
+            let channel = tokio::spawn(crate::mumble::net::voice::VoiceChannel::run(
                 format!("{}:{}", host_clone, port_clone),
                 crypt_state,
                 v_rx,
                 network_rx,
                 udp_tx,
-            )
-            .await
-            {
-                eprintln!("Voice channel error: {}", e);
-            }
+            ));
+            // Without this channel nothing is sent or heard, so say why it ended.
+            let failure = match channel.await {
+                Ok(Ok(())) => return,
+                Ok(Err(e)) => format!("{e:#}"),
+                Err(panic) => panic.to_string(),
+            };
+            let _ = voice_events.add(AudioEvent::VoiceProblem(
+                "voice_channel".to_string(),
+                failure,
+            ));
         });
 
         let config = self.config.lock().unwrap().clone();
@@ -197,12 +211,6 @@ impl RustAudioEngine {
         let input_gain = self.input_gain.clone();
         let global_volume = self.global_volume.clone();
         let vol_cmd_rx = self.vol_cmd_rx.clone();
-        let event_sink = self
-            .event_sink
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or("Event sink not set".to_string())?;
 
         let rb_in = HeapRb::<f32>::new(8192);
         let rb_out = HeapRb::<f32>::new(32768);

@@ -109,7 +109,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   void _onVoiceProblem(String kind, String details) {
     _voiceLog.add('$kind $details ptt=$_isLocalPttActive');
-    _voiceProblem = kind;
+    // A dead voice channel also causes the later warnings: keep the cause.
+    if (_voiceProblem != 'voice_channel') _voiceProblem = kind;
     _voiceRestartPending = false;
     notifyListeners();
   }
@@ -270,14 +271,21 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       // Hand over crypt keys to rust
       final crypt = _dumbleClient!.cryptState;
       if (!_audioInitialized) {
-        await _rustEngine.initializeAudio(
-          host: server.host,
-          port: server.port,
-          key: crypt.key,
-          encryptNonce: crypt.clientNonce,
-          decryptNonce: crypt.serverNonce,
-        );
+        // Set first, so onCryptStateChanged cannot start a second voice
+        // channel (which would close this one) while we wait.
         _audioInitialized = true;
+        try {
+          await _rustEngine.initializeAudio(
+            host: server.host,
+            port: server.port,
+            key: crypt.key,
+            encryptNonce: crypt.clientNonce,
+            decryptNonce: crypt.serverNonce,
+          );
+        } catch (_) {
+          _audioInitialized = false;
+          rethrow;
+        }
       }
 
       _syncChannels();
