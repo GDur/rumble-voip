@@ -242,6 +242,14 @@ impl RustAudioEngine {
 
         let debug_record_tx = self.debug_record_tx.clone();
 
+        let has_input = audio_backend.input_error().is_none();
+        if let Some(reason) = audio_backend.input_error() {
+            let _ = event_sink.add(AudioEvent::VoiceProblem(
+                "no_microphone".to_string(),
+                reason.to_string(),
+            ));
+        }
+
         let (aec_tx, aec_rx) =
             crossbeam_channel::bounded::<[f32; crate::mumble::dsp::INTERNAL_FRAME_SIZE]>(64);
 
@@ -256,6 +264,7 @@ impl RustAudioEngine {
             aec_rx,
             event_sink.clone(),
             self.voice_restart.clone(),
+            has_input,
         );
 
         crate::mumble::dsp::spawn_decode_thread(
