@@ -85,6 +85,7 @@ pub fn spawn_encode_thread(
     aec_rx: Receiver<[f32; INTERNAL_FRAME_SIZE]>,
     event_sink: crate::frb_generated::StreamSink<AudioEvent>,
     restart_generation: Arc<AtomicU32>,
+    has_input: bool,
 ) {
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
@@ -175,7 +176,11 @@ pub fn spawn_encode_thread(
             }
 
             let levels = pipeline.take_levels();
-            if let Some(status) = watchdog.update(Instant::now(), ptt, count, sent, levels) {
+            // Without a microphone, silence is expected and already reported.
+            let status = has_input
+                .then(|| watchdog.update(Instant::now(), ptt, count, sent, levels))
+                .flatten();
+            if let Some(status) = status {
                 let kind = match status {
                     VoiceStatus::NoMicAudio => "no_mic_audio",
                     VoiceStatus::NotSent => "not_sent",

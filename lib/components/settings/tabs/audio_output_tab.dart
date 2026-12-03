@@ -75,7 +75,7 @@ class AudioOutputTab extends StatelessWidget {
                     (d) => d?.id == value,
                     orElse: () => null,
                   );
-                  return Text(device?.name ?? value);
+                  return Text(device?.name ?? 'Unknown Device');
                 },
               );
             },
