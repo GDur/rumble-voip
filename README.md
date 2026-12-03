@@ -67,6 +67,7 @@ These instructions assume you are using **macOS** on Apple Silicon and have home
 - **Android Studio**: `brew install android-studio`
 - **SDK & NDK**: NDK version `28.2.13676358` is required (install via Android Studio SDK Manager).
 - **Java**: JDK 21 is required (bundled with modern Android Studio).
+- **Release signing**: see [docs/ANDROID_SIGNING.md](docs/ANDROID_SIGNING.md). Not needed for local builds.
 
 ### iOS
 - **Xcode**: Required for building iOS and macOS applications.
