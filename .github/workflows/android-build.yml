@@ -21,6 +21,29 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      # Every release must be signed with the same key, otherwise Android refuses
+      # to install it over the previous one. Fail here, before the long build.
+      # See docs/ANDROID_SIGNING.md.
+      - name: Prepare signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          missing=()
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_CERT_SHA256; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Android signing is not set up, missing: ${missing[*]} (see docs/ANDROID_SIGNING.md)"
+            exit 1
+          fi
+          keystore="$RUNNER_TEMP/rumble-release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          # Checks the password and the alias.
+          keytool -list -keystore "$keystore" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias rumble
+          echo "ANDROID_KEYSTORE_PATH=$keystore" >> "$GITHUB_ENV"
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -74,7 +97,19 @@ jobs:
           echo "TAG_NAME=$TAG_NAME" >> $GITHUB_ENV
 
       - name: Build Android APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: rumble
+          # A PKCS12 keystore uses one password for the store and the key.
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: flutter build apk --release --target-platform android-arm64,android-x64 --build-name=${{ env.APP_VERSION }} --android-skip-build-dependency-validation -v
+
+      # Nothing is uploaded unless the APK carries the expected certificate.
+      - name: Verify APK signing certificate
+        shell: bash
+        env:
+          ANDROID_CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: scripts/check-apk-cert.sh build/app/outputs/flutter-apk/app-release.apk | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Package Android APK
         run: |
