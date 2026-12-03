@@ -10,16 +10,20 @@ The goal of Rumble is to create a seamless experience across all platforms—Mob
 
 ## Platform Support Matrix
 
-| Platform | Works | Does not work |
-| :--- | :---: | :---: |
-| Android | x | |
-| iOS (Tablet and iPhones)| x |  |
-| macOS (Apple Silicon and Intel) | x | |
-| Windows | x | |
-| Linux | (x)* | |
-| Web (can't work) | | x |
+| Platform | Works | Does not work | Latest release |
+| :--- | :---: | :---: | :--- |
+| Android | x | | [Download APK](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-android.apk) |
+| iOS (Tablet and iPhones)| x |  | [Download IPA](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-ios-unsigned.ipa) (unsigned) |
+| macOS (Apple Silicon and Intel) | x | | [Download ZIP](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-macos.zip) |
+| Windows | x | | [Download ZIP](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-windows-x64.zip) (x64) |
+| Linux | (x)* | | |
+| Web (can't work) | | x | |
 
 \* *Experimental. Testing is ongoing for these platforms.*
+
+The download links always point to the newest release. Release notes and older versions are on the [releases page](https://github.com/GDur/rumble-voip/releases).
+
+> **Android:** updating from 0.24.1 or older needs a one-time reinstall. Read the [0.24.2 notes](https://github.com/GDur/rumble-voip/releases/tag/v0.24.2) first, or you will lose your identity certificates.
 
 
 ## Why Rumble?
