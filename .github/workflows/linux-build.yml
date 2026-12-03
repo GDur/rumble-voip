@@ -4,10 +4,6 @@ on:
   push:
     tags:
       - "v[0-9]*.[0-9]*.[0-9]*"
-    # TEMPORARY, remove before merging: a new workflow cannot be started by hand
-    # until it is on main, so test it by pushing this branch.
-    branches:
-      - ci/linux-build
   workflow_dispatch:
 
 # Experimental, and kept apart from the other platform builds on purpose: it
