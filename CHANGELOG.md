@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.24.2] - 2026-12-03
+- Join a server without a microphone; clearer audio device list on Android; Android releases are now signed with a fixed key (Android: export your certificates, then reinstall once)
+
 ## [0.24.1] - 2026-12-03
 - fix: voice neither sent nor heard on some connections (IPv4/IPv6, large packets); warn with the reason when the voice connection fails; detect silent voice and offer a restart; keep the floating push-to-talk button visible with the channel name above it
 
