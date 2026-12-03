@@ -1,0 +1,102 @@
+name: Linux Build
+
+on:
+  push:
+    tags:
+      - "v[0-9]*.[0-9]*.[0-9]*"
+    # TEMPORARY, remove before merging: a new workflow cannot be started by hand
+    # until it is on main, so test it by pushing this branch.
+    branches:
+      - ci/linux-build
+  workflow_dispatch:
+
+# Experimental, and kept apart from the other platform builds on purpose: it
+# stores no build cache (the repository's cache is full, so a new one would push
+# theirs out) and leaves the release notes alone.
+jobs:
+  build:
+    # Not "latest": building on an older Ubuntu lets the app run on more systems.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config xvfb \
+            libgtk-3-dev liblzma-dev libstdc++-12-dev libasound2-dev \
+            libkeybinder-3.0-dev libmpv-dev \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: false
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # The .env file is a required asset in pubspec.yaml but is ignored by git.
+      - name: Create .env file
+        run: touch .env
+
+      - name: Fetch Flutter dependencies
+        run: flutter pub get
+
+      - name: Get version
+        run: |
+          if [[ $GITHUB_REF == refs/tags/* ]]; then
+            TAG_NAME=${GITHUB_REF#refs/tags/}
+            VERSION=${TAG_NAME#v}
+          else
+            VERSION=$(grep "^version: " pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+            TAG_NAME="v$VERSION"
+          fi
+          echo "APP_VERSION=$VERSION" >> $GITHUB_ENV
+          echo "TAG_NAME=$TAG_NAME" >> $GITHUB_ENV
+
+      - name: Build Linux
+        run: flutter build linux --release --build-name=${{ env.APP_VERSION }}
+
+      # There is no one to try each build by hand, so at least make sure the
+      # app starts and stays up on a virtual screen.
+      - name: Check that the app starts
+        run: |
+          code=0
+          xvfb-run -a timeout --kill-after=10 30 build/linux/x64/release/bundle/Rumble > app.log 2>&1 || code=$?
+          cat app.log
+          # 124 or 137: still running when the time was up, which is what we want.
+          if [ "$code" != 124 ] && [ "$code" != 137 ]; then
+            echo "::error::The app stopped by itself (exit code $code)"
+            exit 1
+          fi
+
+      - name: Package Linux Build
+        run: tar -czf rumble-linux-x64.tar.gz --transform 's,^\.,rumble,' -C build/linux/x64/release/bundle .
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rumble-linux-x64
+          path: rumble-linux-x64.tar.gz
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: rumble-linux-x64.tar.gz
+          name: Rumble ${{ env.TAG_NAME }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
