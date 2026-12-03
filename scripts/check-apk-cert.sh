@@ -34,9 +34,13 @@ for apk in "$@"; do
         echo "FAIL: $apk is not a validly signed APK" >&2
         exit 1
     fi
-    digest=$(printf '%s\n' "$output" | awk '/^Signer.*certificate SHA-256 digest:/ { print $NF }' | sort -u)
+    # The label in front differs between build-tools versions ("Signer #1", or
+    # the signature scheme), so match what follows. A source stamp is not the
+    # signer.
+    digest=$(printf '%s\n' "$output" | awk '/certificate SHA-256 digest:/ && !/Stamp/ { print $NF }' | sort -u)
     if [ -z "$digest" ]; then
-        echo "FAIL: no signing certificate found in $apk" >&2
+        echo "FAIL: no signing certificate found in $apk. $apksigner printed:" >&2
+        printf '%s\n' "$output" >&2
         exit 1
     fi
     digest=$(normalize "$digest")
