@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:rumble/utils/layout_constants.dart';
 import 'package:provider/provider.dart';
@@ -244,6 +245,19 @@ class _ChatViewState extends State<ChatView> {
                     '${messages.length} messages',
                     style: theme.textTheme.muted.copyWith(fontSize: 10),
                   ),
+                  if (kDebugMode && mumbleService.isConnected) ...[
+                    const SizedBox(width: 8),
+                    RumbleTooltip(
+                      message: 'Send Debug Links',
+                      child: ShadIconButton.ghost(
+                        icon: const Icon(LucideIcons.beaker, size: 14),
+                        width: 24,
+                        height: 24,
+                        padding: EdgeInsets.zero,
+                        onPressed: mumbleService.sendDebugLinks,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
