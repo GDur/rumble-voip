@@ -740,7 +740,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final service = Provider.of<MumbleService>(context, listen: false);
     final servers = Provider.of<ServerProvider>(context, listen: false);
     final previous = service.currentServer;
-    if (previous == null || _renamingTo != null) return;
+    // A running login would get both the new name and the way back refused
+    if (previous == null || _renamingTo != null || service.isConnecting) return;
     final channelId = service.self?.channelId;
     final renamed = previous.copyWith(username: name);
 

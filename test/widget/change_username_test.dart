@@ -240,6 +240,17 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('does not drop out while a login is running', (tester) async {
+    await pumpConnected(tester);
+    expect(mumble.startConnecting(), isTrue);
+    await openDialog(tester, 'OldName');
+    await rename(tester, 'NewName');
+
+    expect(mumble.calls, isEmpty);
+    mumble.endConnecting();
+    await finish(tester);
+  });
+
   testWidgets('a refused name goes back to the old one', (tester) async {
     await pumpConnected(tester);
     mumble.refuse = 'Taken';

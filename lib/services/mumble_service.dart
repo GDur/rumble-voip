@@ -215,6 +215,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   }
 
   void endConnecting() => _isConnecting = false;
+  bool get isConnecting => _isConnecting;
 
   Future<void> connect(
     MumbleServer server, {
