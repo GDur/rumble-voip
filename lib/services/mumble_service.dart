@@ -69,6 +69,20 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   Timer? _pttHoldTimer;
 
   bool get isConnected => _isConnected;
+  MumbleServer? get currentServer => _currentServer;
+
+  // Servers ban an address that logs in too often (by default 10 times in two
+  // minutes), so name changes are spaced out
+  static const _renameCooldown = Duration(seconds: 60);
+  DateTime? _lastRename;
+
+  Duration get renameWaitLeft {
+    if (_lastRename == null) return Duration.zero;
+    final left = _renameCooldown - DateTime.now().difference(_lastRename!);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  void startRenameCooldown() => _lastRename = DateTime.now();
   String? get error => _error;
   List<MumbleChannel> get channels => _channels;
   List<MumbleUser> get users => _users.values.toList();
@@ -194,6 +208,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   Future<void> connect(
     MumbleServer server, {
     MumbleCertificate? certificate,
+    // Overrides the remembered channel, to return after a reconnect
+    int? joinChannelId,
   }) async {
     _error = null;
     _channels = [];
@@ -244,14 +260,23 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         await Future.delayed(const Duration(milliseconds: 100));
       }
 
-      _dumbleClient =
-          await dumble.MumbleClient.connect(
-            options: options,
-            onBadCertificate: (cert) => true,
-            useUdp: true,
-          ).timeout(
-            const Duration(seconds: 10),
-          ); // Added a timeout to avoid hangs on iOS
+      final login = dumble.MumbleClient.connect(
+        options: options,
+        onBadCertificate: (cert) => true,
+        useUdp: true,
+      );
+      try {
+        // Added a timeout to avoid hangs on iOS
+        _dumbleClient = await login.timeout(const Duration(seconds: 10));
+      } on TimeoutException {
+        // The login can still succeed later. Close it then, or it stays on
+        // the server as a second, deaf copy of the user.
+        login.then((tooLate) {
+          debugPrint('[MumbleService] Closing a login that finished too late');
+          return tooLate.close();
+        }).ignore();
+        rethrow;
+      }
 
       _isConnected = true;
       _dumbleClient!.add(this);
@@ -263,8 +288,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       await BackgroundService.start(serverName: server.name);
 
       // Target channel to join once sync is stable
-      if (_settings.rememberLastChannel && server.lastChannelId != null) {
-        _targetChannelId = server.lastChannelId;
+      final wantedChannelId =
+          joinChannelId ??
+          (_settings.rememberLastChannel ? server.lastChannelId : null);
+      if (wantedChannelId != null) {
+        _targetChannelId = wantedChannelId;
         debugPrint('Mumble: Target channel set: $_targetChannelId');
       }
 

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:rumble/services/background_service.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:dumble/dumble.dart' as dumble;
 import 'package:flutter/foundation.dart';
 import 'dart:developer' as developer;
 import 'package:rumble/utils/permissions.dart';
@@ -432,6 +433,8 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String? _connectingServerId;
+  // Set while logging in again under a new name
+  String? _renamingTo;
   final _volumePopoverController = ShadPopoverController();
 
   @override
@@ -631,10 +634,13 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Future<void> _connectToServer(
+  // Returns what went wrong, or null once connected
+  Future<Object?> _connectToServer(
     MumbleService service,
-    MumbleServer server,
-  ) async {
+    MumbleServer server, {
+    int? joinChannelId,
+    bool reportError = true,
+  }) async {
     debugPrint(
       '[DEBUG] _connectToServer to: ${server.name} @ ${server.host}:${server.port}',
     );
@@ -666,11 +672,11 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             );
           }
-          return;
+          return 'Microphone access denied';
         }
       }
 
-      if (!mounted) return;
+      if (!mounted) return 'Closed';
       final certService = Provider.of<CertificateService>(
         context,
         listen: false,
@@ -701,18 +707,87 @@ class _HomeScreenState extends State<HomeScreen> {
         }
       };
 
-      await service.connect(server, certificate: certificate);
+      await service.connect(
+        server,
+        certificate: certificate,
+        joinChannelId: joinChannelId,
+      );
       debugPrint('[DEBUG] Connecting service done');
 
       if (mounted) {
         final settings = Provider.of<SettingsService>(context, listen: false);
         settings.setLastServerJson(jsonEncode(server.toJson()));
       }
+      return null;
     } catch (e) {
-      _handleConnectionError(e, server);
+      if (reportError) _handleConnectionError(e, server);
+      return e;
     } finally {
       if (mounted) setState(() => _connectingServerId = null);
     }
+  }
+
+  // A server only takes a new name with a new login
+  Future<void> _changeUsername(String name) async {
+    final service = Provider.of<MumbleService>(context, listen: false);
+    final servers = Provider.of<ServerProvider>(context, listen: false);
+    final previous = service.currentServer;
+    if (previous == null || _renamingTo != null) return;
+    final channelId = service.self?.channelId;
+    final renamed = previous.copyWith(username: name);
+
+    service.startRenameCooldown();
+    setState(() => _renamingTo = name);
+    try {
+      await service.disconnect();
+      final watch = Stopwatch()..start();
+      final error = await _connectToServer(
+        service,
+        renamed,
+        joinChannelId: channelId,
+        reportError: false,
+      );
+      if (error == null) {
+        // Saved only now, so a refused name is not retried on every start
+        await servers.updateServer(renamed);
+        return;
+      }
+
+      debugPrint(
+        'Rename to "$name" failed after ${watch.elapsedMilliseconds} ms: $error',
+      );
+      await service.disconnect();
+      await servers.updateServer(previous);
+      if (!mounted) return;
+      final reason = error is dumble.RejectException ? error.reason : null;
+      ShadSonner.of(context).show(
+        ShadToast.destructive(
+          title: const Text('Name not changed'),
+          description: Text(
+            '${reason ?? 'Could not log in as "$name".'}\n'
+            'Going back to "${previous.username}".',
+          ),
+        ),
+      );
+      await _connectToServer(service, previous, joinChannelId: channelId);
+    } finally {
+      if (mounted) setState(() => _renamingTo = null);
+    }
+  }
+
+  // Shown instead of the server list, so no second connection gets started
+  Widget _buildReconnecting(String name) {
+    final theme = ShadTheme.of(context);
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(height: 16),
+          Text('Reconnecting as "$name"...', style: theme.textTheme.muted),
+        ],
+      ),
+    );
   }
 
   void _handleConnectionError(Object e, MumbleServer server) {
@@ -821,6 +896,9 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListenableBuilder(
                 listenable: mumbleService,
                 builder: (context, _) {
+                  if (_renamingTo != null) {
+                    return _buildReconnecting(_renamingTo!);
+                  }
                   if (mumbleService.isConnected) {
                     if (isSlim) {
                       return ChannelTree(
@@ -830,6 +908,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         self: mumbleService.self,
                         hasMicPermission: mumbleService.hasMicPermission,
                         onChannelTap: (c) => mumbleService.joinChannel(c.id),
+                        onChangeUsername: _changeUsername,
                       );
                     }
                     return ShadResizablePanelGroup(
@@ -847,6 +926,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             hasMicPermission: mumbleService.hasMicPermission,
                             onChannelTap: (c) =>
                                 mumbleService.joinChannel(c.id),
+                            onChangeUsername: _changeUsername,
                           ),
                         ),
                         ShadResizablePanel(

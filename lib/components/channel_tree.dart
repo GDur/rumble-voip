@@ -14,6 +14,7 @@ import 'package:rumble/src/rust/api/client.dart';
 import 'package:rumble/utils/html_utils.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
+import 'package:rumble/components/change_username_dialog.dart';
 import 'package:rumble/components/settings/settings_dialog.dart';
 import 'package:rumble/components/hotkey_recorder.dart';
 import 'package:rumble/models/hotkey_action.dart';
@@ -25,6 +26,8 @@ class ChannelTree extends StatefulWidget {
   final MumbleUser? self;
   final bool hasMicPermission;
   final Function(MumbleChannel) onChannelTap;
+  // Without it there is no "Change Username" in the own menu
+  final ValueChanged<String>? onChangeUsername;
 
   const ChannelTree({
     super.key,
@@ -34,6 +37,7 @@ class ChannelTree extends StatefulWidget {
     this.self,
     required this.hasMicPermission,
     required this.onChannelTap,
+    this.onChangeUsername,
   });
 
   @override
@@ -115,6 +119,21 @@ class _ChannelTreeState extends State<ChannelTree> {
       _selectedUserSession = user.session;
       _selectedChannelId = null;
     });
+  }
+
+  void _showChangeUsernameDialog(BuildContext context, MumbleUser self) {
+    final mumbleService = Provider.of<MumbleService>(context, listen: false);
+    final onChange = widget.onChangeUsername!;
+
+    showShadDialog(
+      context: context,
+      builder: (context) => ChangeUsernameDialog(
+        currentName: self.name,
+        isRegistered: self.isRegistered,
+        waitLeft: () => mumbleService.renameWaitLeft,
+        onChange: onChange,
+      ),
+    );
   }
 
   void _showSetNoticeDialog(BuildContext context, MumbleUser self) {
@@ -892,6 +911,14 @@ class _ChannelTreeState extends State<ChannelTree> {
         );
       }
       contextMenuItems.addAll([
+        if (widget.onChangeUsername != null)
+          _buildUserContextMenuItem(
+            context,
+            onPressed: () => _showChangeUsernameDialog(context, widget.self!),
+            leading: const Icon(LucideIcons.pencil, size: 16),
+            label: 'Change Username',
+            tooltip: 'Pick another name for this server.',
+          ),
         _buildUserContextMenuItem(
           context,
           onPressed: () => _showSetNoticeDialog(context, widget.self!),
