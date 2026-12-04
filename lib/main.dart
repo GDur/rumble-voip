@@ -521,7 +521,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final lastServer = MumbleServer.fromJson(serverMap);
       final mumbleService = Provider.of<MumbleService>(context, listen: false);
 
-      _connectToServer(mumbleService, lastServer);
+      _connectToServer(mumbleService, lastServer, autoReconnect: true);
     }
   }
 
@@ -633,11 +633,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _connectToServer(
     MumbleService service,
-    MumbleServer server,
-  ) async {
+    MumbleServer server, {
+    bool autoReconnect = false,
+  }) async {
+    // Screen and trigger help to find out why the app logs in twice at start
+    final trigger = autoReconnect ? 'auto reconnect' : 'asked for';
     debugPrint(
-      '[DEBUG] _connectToServer to: ${server.name} @ ${server.host}:${server.port}',
+      '[DEBUG] _connectToServer to: ${server.name} @ ${server.host}:${server.port} ($trigger, screen $hashCode)',
     );
+    if (!service.startConnecting()) {
+      debugPrint('[DEBUG] Ignored, already connecting');
+      return;
+    }
     // Using addPostFrameCallback here ensures the state change doesn't interfere
     // with any ongoing build processes.
     if (mounted) {
@@ -711,6 +718,7 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       _handleConnectionError(e, server);
     } finally {
+      service.endConnecting();
       if (mounted) setState(() => _connectingServerId = null);
     }
   }

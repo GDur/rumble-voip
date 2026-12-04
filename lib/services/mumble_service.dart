@@ -191,6 +191,17 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     notifyListeners();
   }
 
+  bool _isConnecting = false;
+
+  // All logins share the one connection, so only one may run at a time. False
+  // while another one is running, else the caller has to call endConnecting.
+  bool startConnecting() {
+    if (_isConnecting) return false;
+    return _isConnecting = true;
+  }
+
+  void endConnecting() => _isConnecting = false;
+
   Future<void> connect(
     MumbleServer server, {
     MumbleCertificate? certificate,
