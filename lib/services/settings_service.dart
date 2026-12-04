@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -136,7 +137,8 @@ class SettingsService extends ChangeNotifier {
   bool get showVolumeIndicator => _showVolumeIndicator;
   int get outgoingAudioBitrate => _outgoingAudioBitrate;
   int get outgoingAudioMsPerPacket => _outgoingAudioMsPerPacket;
-  int get incomingJitterBufferMs => _incomingJitterBufferMs;
+  // At 0 the player never fills its buffer, so nobody would be heard
+  int get incomingJitterBufferMs => max(10, _incomingJitterBufferMs);
   int get playbackHwBufferMs => _playbackHwBufferMs;
   bool get rememberLastChannel => _rememberLastChannel;
   bool get hideEmptyChannels => _hideEmptyChannels;
