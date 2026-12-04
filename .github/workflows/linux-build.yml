@@ -6,9 +6,9 @@ on:
       - "v[0-9]*.[0-9]*.[0-9]*"
   workflow_dispatch:
 
-# Experimental, and kept apart from the other platform builds on purpose: it
-# stores no build cache (the repository's cache is full, so a new one would push
-# theirs out) and leaves the release notes alone.
+# Part of every release, like the other platform builds. It stores no build
+# cache: a cache saved by a tag build cannot be reused by the next tag, and it
+# would take space from the others. It leaves the release notes to them.
 jobs:
   build:
     # Not "latest": building on an older Ubuntu lets the app run on more systems.

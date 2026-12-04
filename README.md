@@ -16,14 +16,14 @@ The goal of Rumble is to create a seamless experience across all platforms—Mob
 | iOS (Tablet and iPhones)| x |  | [Download IPA](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-ios-unsigned.ipa) (unsigned) |
 | macOS (Apple Silicon and Intel) | x | | [Download ZIP](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-macos.zip) |
 | Windows | x | | [Download ZIP](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-windows-x64.zip) (x64) |
-| Linux | (x)* | | |
+| Linux | x | | [Download tar.gz](https://github.com/GDur/rumble-voip/releases/latest/download/rumble-linux-x64.tar.gz) (x64) |
 | Web (can't work) | | x | |
-
-\* *Experimental. Testing is ongoing for these platforms.*
 
 The download links always point to the newest release. Release notes and older versions are on the [releases page](https://github.com/GDur/rumble-voip/releases).
 
 > **Android:** updating from 0.24.1 or older needs a one-time reinstall. Read the [0.24.2 notes](https://github.com/GDur/rumble-voip/releases/tag/v0.24.2) first, or you will lose your identity certificates.
+
+> **Linux:** unpack the file and run `rumble/Rumble`. It is built on Ubuntu 24.04, so older distributions may not run it. If it reports a missing library, install that one; on Ubuntu 24.04 the likely ones come with `sudo apt install libkeybinder-3.0-0 libmpv2`.
 
 
 ## Why Rumble?
