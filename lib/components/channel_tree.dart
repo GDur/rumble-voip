@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -12,6 +13,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:url_launcher/url_launcher.dart';
 import 'package:rumble/src/rust/api/client.dart';
 import 'package:rumble/utils/html_utils.dart';
+import 'package:rumble/utils/layout_constants.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
 import 'package:rumble/components/settings/settings_dialog.dart';
@@ -490,6 +492,27 @@ class _ChannelTreeState extends State<ChannelTree> {
     }
   }
 
+  // The space above and below the button counts as part of it: 44 px to hit
+  Widget _buildJoinButton(MumbleChannel channel) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _onEnterChannel(channel),
+      child: SizedBox(
+        height: 44,
+        child: Center(
+          widthFactor: 1,
+          child: ShadButton(
+            key: ValueKey('join-${channel.id}'),
+            size: ShadButtonSize.sm,
+            height: 34,
+            onPressed: () => _onEnterChannel(channel),
+            child: const Text('Join'),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildChannelItem(
     BuildContext context,
     MumbleChannel channel,
@@ -526,150 +549,167 @@ class _ChannelTreeState extends State<ChannelTree> {
     final bool isSelected = _selectedChannelId == channel.id;
     final bool isHovered = _hoveredChannelId == channel.id;
 
+    // A finger cannot double-click comfortably, so phones and narrow windows
+    // get a Join button on the selected channel instead
+    final bool isTouch =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    final bool tapToJoin = isTouch || LayoutConstants.isSlim(context);
+    final bool showJoin = tapToJoin && isSelected && !isMyChannel;
+
+    final row = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hoveredChannelId = channel.id),
+      onExit: (_) => setState(() => _hoveredChannelId = null),
+      child: Container(
+        margin: const EdgeInsets.only(left: 4, right: 12, top: 1, bottom: 1),
+        // Fixed on phones, so nothing moves when the button appears
+        constraints: tapToJoin ? const BoxConstraints(minHeight: 44) : null,
+        padding: EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: tapToJoin ? 0 : 6,
+        ),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? theme.colorScheme.primary.withValues(alpha: 0.1)
+              : isHovered
+              ? theme.colorScheme.primary.withValues(alpha: 0.05)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            SizedBox(width: depth * 16.0),
+            GestureDetector(
+              onTap: () => _toggleChannel(channel.id),
+              child: Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                child: hasChildren && channel.id != 0
+                    ? Icon(
+                        expanded
+                            ? LucideIcons.chevronDown
+                            : LucideIcons.chevronRight,
+                        size: 14,
+                        color: theme.colorScheme.foreground.withValues(
+                          alpha: 0.4,
+                        ),
+                      )
+                    : null,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Text(
+                  channel.name,
+                  softWrap: false,
+                  style: theme.textTheme.small.copyWith(
+                    color: isMyChannel
+                        ? theme.colorScheme.primary
+                        : theme.textTheme.small.color,
+                  ),
+                ),
+              ),
+            ),
+            if (userCount > 0 || isRoot) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.muted.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  isRoot
+                      ? '${widget.users.length}/${Provider.of<MumbleService>(context, listen: false).maxUsers ?? "?"}'
+                      : '$userCount',
+                  style: theme.textTheme.muted.copyWith(fontSize: 10),
+                ),
+              ),
+              if (isRoot) ...[
+                const SizedBox(width: 4),
+                Consumer<SettingsService>(
+                  builder: (context, settings, _) => RumbleTooltip(
+                    message: settings.hideEmptyChannels
+                        ? 'Show empty channels'
+                        : 'Hide empty channels',
+                    child: ShadIconButton.ghost(
+                      width: 24,
+                      height: 24,
+                      padding: EdgeInsets.zero,
+                      onPressed: () {
+                        settings.setHideEmptyChannels(
+                          !settings.hideEmptyChannels,
+                        );
+                      },
+                      icon: Icon(
+                        settings.hideEmptyChannels
+                            ? LucideIcons.eyeOff
+                            : LucideIcons.eye,
+                        size: 14,
+                        color: settings.hideEmptyChannels
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.mutedForeground,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+            if (channel.isEnterRestricted == true) ...[
+              const SizedBox(width: 4),
+              RumbleTooltip(
+                message: 'Restricted Access',
+                child: Icon(
+                  LucideIcons.lock,
+                  size: 12,
+                  color: theme.colorScheme.mutedForeground,
+                ),
+              ),
+            ],
+            if (channel.description != null &&
+                channel.description!.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              RumbleTooltip(
+                message: 'Channel Info',
+                child: NoticeButton(
+                  title: 'Channel Description',
+                  notice: HtmlUtils.sanitizeMumbleHtml(channel.description!),
+                  icon: LucideIcons.info,
+                ),
+              ),
+            ],
+            if (showJoin) ...[
+              const SizedBox(width: 8),
+              _buildJoinButton(channel),
+            ],
+          ],
+        ),
+      ),
+    );
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Listener(
-          onPointerDown: (_) => _selectChannel(channel),
-          child: GestureDetector(
-            onDoubleTap: () => _onEnterChannel(channel),
+        if (isTouch)
+          // Selected by a tap, not on touch-down, so scrolling selects nothing
+          GestureDetector(
             behavior: HitTestBehavior.opaque,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => setState(() => _hoveredChannelId = channel.id),
-              onExit: (_) => setState(() => _hoveredChannelId = null),
-              child: Container(
-                margin: const EdgeInsets.only(
-                  left: 4,
-                  right: 12,
-                  top: 1,
-                  bottom: 1,
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? theme.colorScheme.primary.withValues(alpha: 0.1)
-                      : isHovered
-                      ? theme.colorScheme.primary.withValues(alpha: 0.05)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(width: depth * 16.0),
-                    GestureDetector(
-                      onTap: () => _toggleChannel(channel.id),
-                      child: Container(
-                        width: 20,
-                        height: 20,
-                        alignment: Alignment.center,
-                        child: hasChildren && channel.id != 0
-                            ? Icon(
-                                expanded
-                                    ? LucideIcons.chevronDown
-                                    : LucideIcons.chevronRight,
-                                size: 14,
-                                color: theme.colorScheme.foreground.withValues(
-                                  alpha: 0.4,
-                                ),
-                              )
-                            : null,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Text(
-                          channel.name,
-                          softWrap: false,
-                          style: theme.textTheme.small.copyWith(
-                            color: isMyChannel
-                                ? theme.colorScheme.primary
-                                : theme.textTheme.small.color,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (userCount > 0 || isRoot) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1,
-                        ),
-                        decoration: BoxDecoration(
-                          color: theme.colorScheme.muted.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          isRoot
-                              ? '${widget.users.length}/${Provider.of<MumbleService>(context, listen: false).maxUsers ?? "?"}'
-                              : '$userCount',
-                          style: theme.textTheme.muted.copyWith(fontSize: 10),
-                        ),
-                      ),
-                      if (isRoot) ...[
-                        const SizedBox(width: 4),
-                        Consumer<SettingsService>(
-                          builder: (context, settings, _) => RumbleTooltip(
-                            message: settings.hideEmptyChannels
-                                ? 'Show empty channels'
-                                : 'Hide empty channels',
-                            child: ShadIconButton.ghost(
-                              width: 24,
-                              height: 24,
-                              padding: EdgeInsets.zero,
-                              onPressed: () {
-                                settings.setHideEmptyChannels(
-                                  !settings.hideEmptyChannels,
-                                );
-                              },
-                              icon: Icon(
-                                settings.hideEmptyChannels
-                                    ? LucideIcons.eyeOff
-                                    : LucideIcons.eye,
-                                size: 14,
-                                color: settings.hideEmptyChannels
-                                    ? theme.colorScheme.primary
-                                    : theme.colorScheme.mutedForeground,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                    if (channel.isEnterRestricted == true) ...[
-                      const SizedBox(width: 4),
-                      RumbleTooltip(
-                        message: 'Restricted Access',
-                        child: Icon(
-                          LucideIcons.lock,
-                          size: 12,
-                          color: theme.colorScheme.mutedForeground,
-                        ),
-                      ),
-                    ],
-                    if (channel.description != null &&
-                        channel.description!.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      RumbleTooltip(
-                        message: 'Channel Info',
-                        child: NoticeButton(
-                          title: 'Channel Description',
-                          notice: HtmlUtils.sanitizeMumbleHtml(
-                            channel.description!,
-                          ),
-                          icon: LucideIcons.info,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+            onTap: () => _selectChannel(channel),
+            child: row,
+          )
+        else
+          Listener(
+            onPointerDown: (_) => _selectChannel(channel),
+            child: GestureDetector(
+              onDoubleTap: () => _onEnterChannel(channel),
+              behavior: HitTestBehavior.opaque,
+              child: row,
             ),
           ),
-        ),
         if (expanded) ...[
           ...usersInChannel.map((u) => _buildUserItem(context, u, depth)),
           ...subChannels.map(
