@@ -25,7 +25,11 @@ class _FakeMumble extends MumbleService {
   bool get isConnected => false;
 
   @override
-  Future<void> connect(MumbleServer server, {MumbleCertificate? certificate}) {
+  Future<void> connect(
+    MumbleServer server, {
+    MumbleCertificate? certificate,
+    int? joinChannelId,
+  }) {
     logins.add(Completer<void>());
     return logins.last.future;
   }
