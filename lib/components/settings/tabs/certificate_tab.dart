@@ -37,11 +37,13 @@ class CertificateTab extends StatelessWidget {
                 children: [
                   Icon(LucideIcons.shieldCheck, size: 18, color: theme.colorScheme.primary),
                   const SizedBox(width: 8),
-                  Text(
-                    'Why use Identity Certificates?',
-                    style: theme.textTheme.small.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: theme.colorScheme.primary,
+                  Expanded(
+                    child: Text(
+                      'Why use Identity Certificates?',
+                      style: theme.textTheme.small.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: theme.colorScheme.primary,
+                      ),
                     ),
                   ),
                 ],

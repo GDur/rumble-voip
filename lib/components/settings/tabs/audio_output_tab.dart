@@ -4,18 +4,23 @@ import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/src/rust/mumble/hardware/audio.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
+import 'package:rumble/components/settings/audio_help.dart';
+import 'package:rumble/components/settings/setting_help.dart';
 
 // Component: audio-output-tab
 class AudioOutputTab extends StatelessWidget {
   final SettingsService settings;
   final MumbleService mumbleService;
   final StateSetter onUpdate;
+  // Off where the page header already shows the name
+  final bool showTitle;
 
   const AudioOutputTab({
     super.key,
     required this.settings,
     required this.mumbleService,
     required this.onUpdate,
+    this.showTitle = true,
   });
 
   @override
@@ -26,16 +31,17 @@ class AudioOutputTab extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Audio Output',
-            style: theme.textTheme.large.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Output Device',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
+          if (showTitle) ...[
+            Text(
+              'Audio Output',
+              style: theme.textTheme.large.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+          const SettingLabel(title: 'Output Device', help: outputDeviceHelp),
+          const SizedBox(height: 4),
           ListenableBuilder(
             listenable: mumbleService,
             builder: (context, _) {
@@ -66,7 +72,8 @@ class AudioOutputTab extends StatelessWidget {
                       child: const Text('Current Device'),
                     ),
                   ...devices.map(
-                    (d) => ShadOption<String?>(value: d.id, child: Text(d.name)),
+                    (d) =>
+                        ShadOption<String?>(value: d.id, child: Text(d.name)),
                   ),
                 ],
                 selectedOptionBuilder: (context, value) {
@@ -80,29 +87,30 @@ class AudioOutputTab extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 24),
-          const Text(
-            'Output Volume',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 16),
+          const SettingLabel(title: 'Output Volume', help: outputVolumeHelp),
+          const SizedBox(height: 4),
           Row(
             children: [
               Expanded(
                 child: RumbleTooltip(
                   message: 'Adjust the volume of other users',
-                  child: SizedBox(
-                    height: 48,
-                    child: ShadSlider(
-                      initialValue: settings.outputVolume,
-                      min: 0.0,
-                      max: 1.5,
-                      thumbRadius: 10,
-                      onChanged: (v) {
-                        settings.setOutputVolume(v);
-                        mumbleService.updateAudioSettings(outputVolume: v);
-                        onUpdate(() {});
-                      },
+                  child: Padding(
+                    // The knob sticks out by its radius at both ends
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: SizedBox(
+                      height: 48,
+                      child: ShadSlider(
+                        initialValue: settings.outputVolume,
+                        min: 0.0,
+                        max: 1.5,
+                        thumbRadius: 10,
+                        onChanged: (v) {
+                          settings.setOutputVolume(v);
+                          mumbleService.updateAudioSettings(outputVolume: v);
+                          onUpdate(() {});
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -117,116 +125,126 @@ class AudioOutputTab extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 24),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          const SizedBox(height: 16),
+          SettingLabel(
+            title: 'Show volume indicator',
+            help: volumeIndicatorHelp,
+            trailing: RumbleTooltip(
+              message: 'Show your volume level next to the mic icon',
+              child: ShadSwitch(
+                value: settings.showVolumeIndicator,
+                onChanged: (v) {
+                  settings.setShowVolumeIndicator(v);
+                  onUpdate(() {});
+                },
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          AdvancedSection(
             children: [
+              const SettingLabel(
+                title: 'Jitter Buffer',
+                help: jitterBufferHelp,
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: RumbleTooltip(
+                      message:
+                          'Smooth out network jitter (higher = more latency, but smoother audio)',
+                      child: Padding(
+                        // The knob sticks out by its radius at both ends
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: SizedBox(
+                          height: 48,
+                          child: ShadSlider(
+                            initialValue: settings.incomingJitterBufferMs
+                                .toDouble(),
+                            min: 10.0,
+                            max: 500.0,
+                            divisions: 49,
+                            thumbRadius: 10,
+                            onChanged: (v) {
+                              final ms = v.round();
+                              settings.setIncomingJitterBufferMs(ms);
+                              mumbleService.updateAudioSettings(
+                                incomingJitterBufferMs: ms,
+                              );
+                              onUpdate(() {});
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      '${settings.incomingJitterBufferMs} ms',
+                      style: theme.textTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const SettingLabel(
+                title: 'Output Delay (Hardware Buffer)',
+                help: outputDelayHelp,
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: RumbleTooltip(
+                      message:
+                          'Adjust hardware buffer size (increase if audio crackles)',
+                      child: Padding(
+                        // The knob sticks out by its radius at both ends
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: SizedBox(
+                          height: 48,
+                          child: ShadSlider(
+                            initialValue: settings.playbackHwBufferMs
+                                .toDouble(),
+                            min: 0.0,
+                            max: 100.0,
+                            divisions: 20,
+                            thumbRadius: 10,
+                            onChanged: (v) {
+                              final ms = v.round();
+                              settings.setPlaybackHwBufferMs(ms);
+                              mumbleService.updateAudioSettings(
+                                playbackHwBufferMs: ms,
+                              );
+                              onUpdate(() {});
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      settings.playbackHwBufferMs == 0
+                          ? 'Default'
+                          : '${settings.playbackHwBufferMs} ms',
+                      style: theme.textTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
               const Text(
-                'Show volume indicator',
-                style: TextStyle(fontWeight: FontWeight.bold),
+                'Increase if audio is choppy/crackly. 0 = OS Default.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
-              RumbleTooltip(
-                message: 'Show your volume level next to the mic icon',
-                child: ShadSwitch(
-                  value: settings.showVolumeIndicator,
-                  onChanged: (v) {
-                    settings.setShowVolumeIndicator(v);
-                    onUpdate(() {});
-                  },
-                ),
-              ),
+              const SizedBox(height: 16),
             ],
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Jitter Buffer',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: RumbleTooltip(
-                  message:
-                      'Smooth out network jitter (higher = more latency, but smoother audio)',
-                  child: SizedBox(
-                    height: 48,
-                    child: ShadSlider(
-                      initialValue: settings.incomingJitterBufferMs.toDouble(),
-                      min: 0.0,
-                      max: 500.0,
-                      divisions: 50,
-                      thumbRadius: 10,
-                      onChanged: (v) {
-                        final ms = v.round();
-                        settings.setIncomingJitterBufferMs(ms);
-                        mumbleService.updateAudioSettings(
-                          incomingJitterBufferMs: ms,
-                        );
-                        onUpdate(() {});
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  '${settings.incomingJitterBufferMs} ms',
-                  style: theme.textTheme.muted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const Text(
-            'Output Delay (Hardware Buffer)',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: RumbleTooltip(
-                  message:
-                      'Adjust hardware buffer size (increase if audio crackles)',
-                  child: SizedBox(
-                    height: 48,
-                    child: ShadSlider(
-                      initialValue: settings.playbackHwBufferMs.toDouble(),
-                      min: 0.0,
-                      max: 100.0,
-                      divisions: 20,
-                      thumbRadius: 10,
-                      onChanged: (v) {
-                        final ms = v.round();
-                        settings.setPlaybackHwBufferMs(ms);
-                        mumbleService.updateAudioSettings(
-                          playbackHwBufferMs: ms,
-                        );
-                        onUpdate(() {});
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  settings.playbackHwBufferMs == 0
-                      ? 'Default'
-                      : '${settings.playbackHwBufferMs} ms',
-                  style: theme.textTheme.muted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Increase if audio is choppy/crackly. 0 = OS Default.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 24),
         ],

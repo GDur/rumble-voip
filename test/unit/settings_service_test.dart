@@ -18,6 +18,13 @@ void main() {
       expect(settings.hideEmptyChannels, false);
     });
 
+    test('never gives a jitter buffer that would silence playback', () async {
+      SharedPreferences.setMockInitialValues({'incoming_jitter_buffer_ms': 0});
+      final prefs = await SharedPreferences.getInstance();
+
+      expect(SettingsService(prefs).incomingJitterBufferMs, 10);
+    });
+
     test('saves and loads input gain', () async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
