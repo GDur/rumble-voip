@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.25.1] - 2026-12-05
+- Android floating button: the circles keep one size; swiping Rumble away also removes the button; tap the channel name to open Rumble
+
 ## [0.25.0] - 2026-12-05
 - Echo cancellation: an (i) that explains it, a switch in the microphone settings and a readout (hold the AEC button); easier settings on phones; join button on phones and narrow windows; change your username; only one login runs at a time
 
