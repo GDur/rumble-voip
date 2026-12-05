@@ -170,6 +170,20 @@ class AudioInputTab extends StatelessWidget {
             style: TextStyle(fontSize: 12, color: Colors.grey),
           ),
           const SizedBox(height: 16),
+          // The same switch as the AEC button on the main screen
+          ListenableBuilder(
+            listenable: mumbleService,
+            builder: (context, _) => SettingLabel(
+              title: 'Echo cancellation',
+              help: echoCancellationHelp,
+              trailing: ShadSwitch(
+                key: const ValueKey('echo-cancellation-switch'),
+                value: mumbleService.echoCancellationEnabled,
+                onChanged: mumbleService.setEchoCancellation,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
           AdvancedSection(
             children: [
               const SettingLabel(

@@ -20,6 +20,26 @@ pub enum AudioEvent {
     Disconnected(String),
     /// (kind, details): the voice does not get through, or recovered.
     VoiceProblem(String, String),
+    /// About twice a second, for the echo readout.
+    EchoLevels(EchoReading),
+}
+
+/// Levels of the last half second, in dB below full scale (-90 is silence).
+#[derive(Debug, Clone)]
+pub struct EchoReading {
+    pub aec: bool,
+    /// What the speaker played, which is all the echo canceller can remove.
+    pub speaker_db: f32,
+    pub mic_db: f32,
+    /// The microphone after all processing: what others would hear.
+    pub outgoing_db: f32,
+    /// The speaker was loud enough to cause an echo.
+    pub speaker_active: bool,
+    /// The canceller's own estimates, not measurements.
+    pub delay_ms: Option<i32>,
+    pub filter_db: Option<f32>,
+    /// Speaker audio still waiting to reach the canceller.
+    pub queue_ms: u32,
 }
 
 #[derive(Debug, Clone, Default)]

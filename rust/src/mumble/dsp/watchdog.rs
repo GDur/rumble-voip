@@ -11,7 +11,7 @@ const WINDOW_FRAMES: u32 = 20;
 /// Microphone level (RMS) from which we assume there is something to send.
 const AUDIBLE_RMS: f32 = 0.01;
 /// Speaker level above which the echo canceller may rightly mute the mic.
-const REFERENCE_RMS: f32 = 0.005;
+pub(super) const REFERENCE_RMS: f32 = 0.005;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceStatus {

@@ -214,6 +214,14 @@ impl CapturePipeline {
         self.reset_encoder();
     }
 
+    /// The canceller's own estimates of the echo delay (ms) and of what its
+    /// filter removes (dB). Left over from before while it is switched off.
+    pub fn echo_estimates(&self) -> (Option<i32>, Option<f32>) {
+        let stats = self.apm.statistics();
+        let filter_db = stats.echo_return_loss_enhancement.map(|db| db as f32);
+        (stats.delay_ms, filter_db)
+    }
+
     pub fn set_echo_cancellation(&mut self, enabled: bool) {
         self.apm.apply_config(Self::build_apm_config(enabled));
     }

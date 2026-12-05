@@ -1,4 +1,5 @@
 pub mod capture;
+pub mod echo_meter;
 pub mod playback;
 pub mod user_stream;
 pub mod watchdog;
@@ -6,6 +7,7 @@ pub mod watchdog;
 use crate::api::client::AudioEvent;
 use crate::mumble::config::{MumbleConfig, RbConsumer, RbProducer};
 use crate::mumble::dsp::capture::CapturePipeline;
+use crate::mumble::dsp::echo_meter::EchoMeter;
 use crate::mumble::dsp::playback::PlaybackMixer;
 use crate::mumble::dsp::watchdog::{VoiceStatus, VoiceWatchdog};
 use crossbeam_channel::{select, Receiver, RecvTimeoutError};
@@ -94,6 +96,7 @@ pub fn spawn_encode_thread(
         let mut last_aec = initial_config.echo_cancellation;
 
         let mut watchdog = VoiceWatchdog::default();
+        let mut meter = EchoMeter::default();
         let mut seen_generation = restart_generation.load(Ordering::Relaxed);
 
         loop {
@@ -125,6 +128,8 @@ pub fn spawn_encode_thread(
             if current_aec != last_aec {
                 pipeline.set_echo_cancellation(current_aec);
                 last_aec = current_aec;
+                // One reading should not mix both settings
+                meter = EchoMeter::default();
             }
 
             // Also process injected debug samples
@@ -176,6 +181,12 @@ pub fn spawn_encode_thread(
             }
 
             let levels = pipeline.take_levels();
+            if let Some(window) = meter.add(levels) {
+                let queue_ms = aec_rx.len() as u32 * 10;
+                let _ = event_sink.add(AudioEvent::EchoLevels(echo_meter::reading(
+                    window, last_aec, &pipeline, queue_ms,
+                )));
+            }
             // Without a microphone, silence is expected and already reported.
             let status = has_input
                 .then(|| watchdog.update(Instant::now(), ptt, count, sent, levels))

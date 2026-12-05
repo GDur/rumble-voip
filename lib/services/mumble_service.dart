@@ -5,6 +5,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:rumble/services/background_service.dart';
+import 'package:rumble/services/echo_readout.dart';
 import 'package:rumble/models/certificate.dart';
 import 'package:rumble/models/chat_message.dart';
 import 'package:rumble/models/server.dart';
@@ -62,6 +63,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   final Set<int> _trackedChannelListeners = {};
 
   final ValueNotifier<double> volumeNotifier = ValueNotifier(0.0);
+  // Notifies on its own, so its readings do not rebuild the whole app
+  final echoReadout = EchoReadout();
   String? _pttErrorMessage;
 
   StreamSubscription? _audioEventSubscription;
@@ -176,6 +179,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           disconnect();
         },
         voiceProblem: _onVoiceProblem,
+        echoLevels: echoReadout.add,
       );
     });
 
@@ -347,6 +351,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   Future<void> disconnect() async {
     developer.log('MumbleService: Disconnecting...', name: 'MumbleService');
+    echoReadout.close();
     try {
       await _dumbleClient?.close();
       _dumbleClient = null;
@@ -853,6 +858,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _pttStartTimer?.cancel();
     _pttHoldTimer?.cancel();
     _dumbleClient?.close();
+    echoReadout.dispose();
     super.dispose();
   }
 }

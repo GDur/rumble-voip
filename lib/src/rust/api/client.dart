@@ -11,7 +11,7 @@ import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'client.freezed.dart';
 
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `MumbleTextMessage`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 Future<List<AudioDevice>> listAudioInputDevices() =>
     RustLib.instance.api.crateApiClientListAudioInputDevices();
@@ -70,6 +70,68 @@ sealed class AudioEvent with _$AudioEvent {
   /// (kind, details): the voice does not get through, or recovered.
   const factory AudioEvent.voiceProblem(String field0, String field1) =
       AudioEvent_VoiceProblem;
+
+  /// About twice a second, for the echo readout.
+  const factory AudioEvent.echoLevels(EchoReading field0) =
+      AudioEvent_EchoLevels;
+}
+
+/// Levels of the last half second, in dB below full scale (-90 is silence).
+class EchoReading {
+  final bool aec;
+
+  /// What the speaker played, which is all the echo canceller can remove.
+  final double speakerDb;
+  final double micDb;
+
+  /// The microphone after all processing: what others would hear.
+  final double outgoingDb;
+
+  /// The speaker was loud enough to cause an echo.
+  final bool speakerActive;
+
+  /// The canceller's own estimates, not measurements.
+  final int? delayMs;
+  final double? filterDb;
+
+  /// Speaker audio still waiting to reach the canceller.
+  final int queueMs;
+
+  const EchoReading({
+    required this.aec,
+    required this.speakerDb,
+    required this.micDb,
+    required this.outgoingDb,
+    required this.speakerActive,
+    this.delayMs,
+    this.filterDb,
+    required this.queueMs,
+  });
+
+  @override
+  int get hashCode =>
+      aec.hashCode ^
+      speakerDb.hashCode ^
+      micDb.hashCode ^
+      outgoingDb.hashCode ^
+      speakerActive.hashCode ^
+      delayMs.hashCode ^
+      filterDb.hashCode ^
+      queueMs.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EchoReading &&
+          runtimeType == other.runtimeType &&
+          aec == other.aec &&
+          speakerDb == other.speakerDb &&
+          micDb == other.micDb &&
+          outgoingDb == other.outgoingDb &&
+          speakerActive == other.speakerActive &&
+          delayMs == other.delayMs &&
+          filterDb == other.filterDb &&
+          queueMs == other.queueMs;
 }
 
 class MumbleChannel {

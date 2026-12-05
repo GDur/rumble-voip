@@ -1043,6 +1043,10 @@ impl SseDecode for crate::api::client::AudioEvent {
                 let mut var_field1 = <String>::sse_decode(deserializer);
                 return crate::api::client::AudioEvent::VoiceProblem(var_field0, var_field1);
             }
+            4 => {
+                let mut var_field0 = <crate::api::client::EchoReading>::sse_decode(deserializer);
+                return crate::api::client::AudioEvent::EchoLevels(var_field0);
+            }
             _ => {
                 unimplemented!("");
             }
@@ -1054,6 +1058,30 @@ impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u8().unwrap() != 0
+    }
+}
+
+impl SseDecode for crate::api::client::EchoReading {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_aec = <bool>::sse_decode(deserializer);
+        let mut var_speakerDb = <f32>::sse_decode(deserializer);
+        let mut var_micDb = <f32>::sse_decode(deserializer);
+        let mut var_outgoingDb = <f32>::sse_decode(deserializer);
+        let mut var_speakerActive = <bool>::sse_decode(deserializer);
+        let mut var_delayMs = <Option<i32>>::sse_decode(deserializer);
+        let mut var_filterDb = <Option<f32>>::sse_decode(deserializer);
+        let mut var_queueMs = <u32>::sse_decode(deserializer);
+        return crate::api::client::EchoReading {
+            aec: var_aec,
+            speaker_db: var_speakerDb,
+            mic_db: var_micDb,
+            outgoing_db: var_outgoingDb,
+            speaker_active: var_speakerActive,
+            delay_ms: var_delayMs,
+            filter_db: var_filterDb,
+            queue_ms: var_queueMs,
+        };
     }
 }
 
@@ -1190,6 +1218,28 @@ impl SseDecode for Option<String> {
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<f32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<f32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<i32>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -1451,6 +1501,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::client::AudioEvent {
                 field1.into_into_dart().into_dart(),
             ]
             .into_dart(),
+            crate::api::client::AudioEvent::EchoLevels(field0) => {
+                [4.into_dart(), field0.into_into_dart().into_dart()].into_dart()
+            }
             _ => {
                 unimplemented!("");
             }
@@ -1465,6 +1518,33 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::client::AudioEvent>
     for crate::api::client::AudioEvent
 {
     fn into_into_dart(self) -> crate::api::client::AudioEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::client::EchoReading {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.aec.into_into_dart().into_dart(),
+            self.speaker_db.into_into_dart().into_dart(),
+            self.mic_db.into_into_dart().into_dart(),
+            self.outgoing_db.into_into_dart().into_dart(),
+            self.speaker_active.into_into_dart().into_dart(),
+            self.delay_ms.into_into_dart().into_dart(),
+            self.filter_db.into_into_dart().into_dart(),
+            self.queue_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::client::EchoReading
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::client::EchoReading>
+    for crate::api::client::EchoReading
+{
+    fn into_into_dart(self) -> crate::api::client::EchoReading {
         self
     }
 }
@@ -1649,6 +1729,10 @@ impl SseEncode for crate::api::client::AudioEvent {
                 <String>::sse_encode(field0, serializer);
                 <String>::sse_encode(field1, serializer);
             }
+            crate::api::client::AudioEvent::EchoLevels(field0) => {
+                <i32>::sse_encode(4, serializer);
+                <crate::api::client::EchoReading>::sse_encode(field0, serializer);
+            }
             _ => {
                 unimplemented!("");
             }
@@ -1660,6 +1744,20 @@ impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self as _).unwrap();
+    }
+}
+
+impl SseEncode for crate::api::client::EchoReading {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.aec, serializer);
+        <f32>::sse_encode(self.speaker_db, serializer);
+        <f32>::sse_encode(self.mic_db, serializer);
+        <f32>::sse_encode(self.outgoing_db, serializer);
+        <bool>::sse_encode(self.speaker_active, serializer);
+        <Option<i32>>::sse_encode(self.delay_ms, serializer);
+        <Option<f32>>::sse_encode(self.filter_db, serializer);
+        <u32>::sse_encode(self.queue_ms, serializer);
     }
 }
 
@@ -1762,6 +1860,26 @@ impl SseEncode for Option<String> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<f32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <f32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<i32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <i32>::sse_encode(value, serializer);
         }
     }
 }

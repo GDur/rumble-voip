@@ -52,6 +52,21 @@ const packetHelp = SettingHelp(
   ],
 );
 
+const echoCancellationHelp = SettingHelp(
+  'A friend\'s voice comes out of your speaker and slips back into your '
+  'microphone, so they hear themselves. Echo cancellation (AEC) tries to catch '
+  'it before it is sent back.',
+  [
+    'Friends hear themselves, or you use a speaker: turn it on.',
+    'You use headphones: leave it off, there is hardly any echo.',
+    'Friends say you cut out or sound strange: turn it off.',
+    'It only catches what Rumble plays, not other apps.',
+    'It is off again each time you start Rumble.',
+    'To see how well it works, hold (or right-click) the AEC button while '
+        'connected.',
+  ],
+);
+
 const pttStartDelayHelp = SettingHelp(
   'A short wait between pressing the talk button and your voice being sent.',
   [

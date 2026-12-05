@@ -13,6 +13,9 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/server_provider.dart';
+import 'package:rumble/components/echo_readout_panel.dart';
+import 'package:rumble/components/settings/audio_help.dart';
+import 'package:rumble/components/settings/setting_help.dart';
 import 'package:rumble/components/channel_tree.dart';
 import 'package:rumble/models/server.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
@@ -958,6 +961,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 mumbleService.voiceProblem != null)
               VoiceProblemBanner(service: mumbleService),
             if (mumbleService.isConnected)
+              EchoReadoutPanel(readout: mumbleService.echoReadout),
               _buildBottomBar(mumbleService, isSlim),
           ],
         ),
@@ -1246,7 +1250,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          _buildAecToggle(service),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [_buildAecToggle(service), _buildAecHelp()],
+          ),
           Row(
             children: [
               _buildMicStatus(service),
@@ -1264,9 +1271,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final isEnabled = service.echoCancellationEnabled;
 
     return RumbleTooltip(
-      message: isEnabled ? 'Echo Cancellation: ON' : 'Echo Cancellation: OFF',
+      message:
+          'Echo Cancellation: ${isEnabled ? 'ON' : 'OFF'} (hold for numbers)',
       child: GestureDetector(
+        key: const ValueKey('aec-toggle'),
         onTap: () => service.setEchoCancellation(!isEnabled),
+        onLongPress: service.echoReadout.toggle,
+        onSecondaryTap: service.echoReadout.toggle,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1310,11 +1321,38 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildAecHelp() {
+    final theme = ShadTheme.of(context);
+
+    return Semantics(
+      label: 'Explain echo cancellation',
+      child: ShadIconButton.ghost(
+        key: const ValueKey('aec-help'),
+        // Narrow, as the bar has little room on small phones
+        width: 36,
+        height: 44,
+        padding: EdgeInsets.zero,
+        onPressed: () => showHelpDialog(
+          context,
+          'Echo cancellation (AEC)',
+          echoCancellationHelp,
+        ),
+        icon: Icon(
+          LucideIcons.info,
+          size: 18,
+          color: theme.colorScheme.mutedForeground,
+        ),
+      ),
+    );
+  }
+
   Widget _buildPTTButton(MumbleService service, bool isSlim) {
+    // The smallest phones need the room for the (i) next to AEC
+    final isTiny = MediaQuery.sizeOf(context).width < 340;
     return PushToTalkButton(
       service: service,
       compact: isSlim,
-      width: isSlim ? 110 : 180,
+      width: isTiny ? 96 : (isSlim ? 110 : 180),
     );
   }
 

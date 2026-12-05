@@ -913,6 +913,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           dco_decode_String(raw[1]),
           dco_decode_String(raw[2]),
         );
+      case 4:
+        return AudioEvent_EchoLevels(
+          dco_decode_box_autoadd_echo_reading(raw[1]),
+        );
       default:
         throw Exception("unreachable");
     }
@@ -925,6 +929,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  EchoReading dco_decode_box_autoadd_echo_reading(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_echo_reading(raw);
+  }
+
+  @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
+  }
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
   MumbleConfig dco_decode_box_autoadd_mumble_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_mumble_config(raw);
@@ -934,6 +956,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int dco_decode_box_autoadd_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
+  }
+
+  @protected
+  EchoReading dco_decode_echo_reading(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return EchoReading(
+      aec: dco_decode_bool(arr[0]),
+      speakerDb: dco_decode_f_32(arr[1]),
+      micDb: dco_decode_f_32(arr[2]),
+      outgoingDb: dco_decode_f_32(arr[3]),
+      speakerActive: dco_decode_bool(arr[4]),
+      delayMs: dco_decode_opt_box_autoadd_i_32(arr[5]),
+      filterDb: dco_decode_opt_box_autoadd_f_32(arr[6]),
+      queueMs: dco_decode_u_32(arr[7]),
+    );
   }
 
   @protected
@@ -1037,6 +1077,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String? dco_decode_opt_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_f_32(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_32(raw);
   }
 
   @protected
@@ -1191,6 +1243,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         var var_field0 = sse_decode_String(deserializer);
         var var_field1 = sse_decode_String(deserializer);
         return AudioEvent_VoiceProblem(var_field0, var_field1);
+      case 4:
+        var var_field0 = sse_decode_box_autoadd_echo_reading(deserializer);
+        return AudioEvent_EchoLevels(var_field0);
       default:
         throw UnimplementedError('');
     }
@@ -1200,6 +1255,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  EchoReading sse_decode_box_autoadd_echo_reading(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_echo_reading(deserializer));
+  }
+
+  @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_f_32(deserializer));
+  }
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_32(deserializer));
   }
 
   @protected
@@ -1214,6 +1289,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_u_32(deserializer));
+  }
+
+  @protected
+  EchoReading sse_decode_echo_reading(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_aec = sse_decode_bool(deserializer);
+    var var_speakerDb = sse_decode_f_32(deserializer);
+    var var_micDb = sse_decode_f_32(deserializer);
+    var var_outgoingDb = sse_decode_f_32(deserializer);
+    var var_speakerActive = sse_decode_bool(deserializer);
+    var var_delayMs = sse_decode_opt_box_autoadd_i_32(deserializer);
+    var var_filterDb = sse_decode_opt_box_autoadd_f_32(deserializer);
+    var var_queueMs = sse_decode_u_32(deserializer);
+    return EchoReading(
+      aec: var_aec,
+      speakerDb: var_speakerDb,
+      micDb: var_micDb,
+      outgoingDb: var_outgoingDb,
+      speakerActive: var_speakerActive,
+      delayMs: var_delayMs,
+      filterDb: var_filterDb,
+      queueMs: var_queueMs,
+    );
   }
 
   @protected
@@ -1345,6 +1443,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_f_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_32(deserializer));
     } else {
       return null;
     }
@@ -1529,6 +1649,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         sse_encode_i_32(3, serializer);
         sse_encode_String(field0, serializer);
         sse_encode_String(field1, serializer);
+      case AudioEvent_EchoLevels(field0: final field0):
+        sse_encode_i_32(4, serializer);
+        sse_encode_box_autoadd_echo_reading(field0, serializer);
     }
   }
 
@@ -1536,6 +1659,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_echo_reading(
+    EchoReading self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_echo_reading(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self, serializer);
   }
 
   @protected
@@ -1551,6 +1695,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_u_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_echo_reading(EchoReading self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.aec, serializer);
+    sse_encode_f_32(self.speakerDb, serializer);
+    sse_encode_f_32(self.micDb, serializer);
+    sse_encode_f_32(self.outgoingDb, serializer);
+    sse_encode_bool(self.speakerActive, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.delayMs, serializer);
+    sse_encode_opt_box_autoadd_f_32(self.filterDb, serializer);
+    sse_encode_u_32(self.queueMs, serializer);
   }
 
   @protected
@@ -1668,6 +1825,26 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_f_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_32(self, serializer);
     }
   }
 

@@ -34,11 +34,6 @@ class _SettingLabelState extends State<SettingLabel> {
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
-    final text = TextStyle(
-      fontSize: 14,
-      height: 1.45,
-      color: theme.colorScheme.foreground,
-    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -77,35 +72,89 @@ class _SettingLabelState extends State<SettingLabel> {
           ],
         ),
         if (_open)
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.muted.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: theme.colorScheme.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.help.what, style: text),
-                for (final tip in widget.help.tips)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('•  ', style: text),
-                        Expanded(child: Text(tip, style: text)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: HelpCard(widget.help),
           ),
       ],
     );
   }
+}
+
+// Component: help-card
+// The explanation itself, as the (i) buttons show it
+class HelpCard extends StatelessWidget {
+  final SettingHelp help;
+
+  const HelpCard(this.help, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = ShadTheme.of(context);
+    final text = TextStyle(
+      fontSize: 14,
+      height: 1.45,
+      color: theme.colorScheme.foreground,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.muted.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: theme.colorScheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(help.what, style: text),
+          for (final tip in help.tips)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('•  ', style: text),
+                  Expanded(child: Text(tip, style: text)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// Component: help-dialog
+// For an (i) that has no room to unfold underneath
+Future<void> showHelpDialog(
+  BuildContext context,
+  String title,
+  SettingHelp help,
+) {
+  return showShadDialog<void>(
+    context: context,
+    builder: (context) => ShadDialog(
+      title: Text(title),
+      actions: [
+        ShadButton(
+          key: const ValueKey('help-dialog-close'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Got it'),
+        ),
+      ],
+      child: ConstrainedBox(
+        // Long texts scroll on small screens
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.65,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: HelpCard(help),
+        ),
+      ),
+    ),
+  );
 }
 
 // Component: advanced-section
