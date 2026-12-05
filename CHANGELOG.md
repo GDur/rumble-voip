@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.25.0] - 2026-12-05
+- Echo cancellation: an (i) that explains it, a switch in the microphone settings and a readout (hold the AEC button); easier settings on phones; join button on phones and narrow windows; change your username; only one login runs at a time
+
 ## [0.24.2] - 2026-12-03
 - Join a server without a microphone; clearer audio device list on Android; Android releases are now signed with a fixed key (Android: export your certificates, then reinstall once)
 
