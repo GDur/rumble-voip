@@ -8,6 +8,8 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter_foreground_task/flutter_foreground_task.dart'
+    show FlutterForegroundTask;
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:rumble/overlay/overlay_ipc.dart';
 import 'package:rumble/services/mumble_service.dart';
@@ -186,6 +188,11 @@ class OverlayPttService extends ChangeNotifier {
           break;
         case 'stop':
           _mumbleService.stopPushToTalk();
+          break;
+        case 'open':
+          // The channel name was tapped. Android lets an app that may draw over
+          // others come to the front from the background.
+          FlutterForegroundTask.launchApp();
           break;
       }
     } catch (_) {

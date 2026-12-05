@@ -11,6 +11,9 @@ import 'package:rumble/overlay/overlay_ipc.dart';
 const Color _kBrandGreen = Color(0xFF00FF7F);
 // Idle: muted grey-green, so it reads as "not transmitting".
 const Color _kIdleGreen = Color(0xFF5E7A68);
+// The same whether they talk or not: a growing circle pushes the others around
+// and out of the window, whose width counts on this size.
+const double _kAvatarSize = 34;
 
 /// Entry point for the separate Flutter engine the "draw over other apps"
 /// overlay runs in. Called from `overlayMain()` in lib/main.dart: the plugin
@@ -280,26 +283,31 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
         ),
       ),
     );
-    final double size = u.talking ? 42 : 34;
+    // Only the ring and a glow show who talks
     return AnimatedContainer(
+      key: ValueKey('overlay-avatar-${u.session}'),
       duration: const Duration(milliseconds: 120),
-      width: size,
-      height: size,
+      width: _kAvatarSize,
+      height: _kAvatarSize,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: const Color(0xFF22303F),
-        border: Border.all(
-          color: u.talking ? _kBrandGreen : Colors.white30,
-          width: u.talking ? 3 : 1.5,
-        ),
         boxShadow: u.talking
             ? [
                 BoxShadow(
-                  color: _kBrandGreen.withValues(alpha: 0.6),
-                  blurRadius: 12,
+                  color: _kBrandGreen.withValues(alpha: 0.9),
+                  blurRadius: 8,
                 ),
               ]
             : const [],
+      ),
+      // Painted over the picture, which would shrink inside a normal border
+      foregroundDecoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: u.talking ? _kBrandGreen : Colors.white30,
+          width: 2.5,
+        ),
       ),
       child: ClipOval(
         child: bytes != null
@@ -315,8 +323,8 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
   }
 
   Widget _moreChip(int extra) => Container(
-    width: 34,
-    height: 34,
+    width: _kAvatarSize,
+    height: _kAvatarSize,
     alignment: Alignment.center,
     decoration: const BoxDecoration(
       shape: BoxShape.circle,
@@ -392,7 +400,7 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
     // Channel label: always visible while connected, so you know where you
     // are; highlighted while you transmit into it.
     final channel = _channel;
-    final Widget? channelLabel = (_connected && channel != null)
+    final Widget? label = (_connected && channel != null)
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
@@ -436,6 +444,20 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
           )
         : null;
 
+    // Tapping it brings Rumble to the front
+    final Widget? channelLabel = label == null
+        ? null
+        : GestureDetector(
+            key: const ValueKey('overlay-channel'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _send('open'),
+            child: Padding(
+              // A bit more to hit than the pill itself
+              padding: const EdgeInsets.fromLTRB(12, 2, 0, 2),
+              child: label,
+            ),
+          );
+
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Column(
@@ -463,6 +485,9 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
                     scrollDirection: Axis.horizontal,
                     reverse: true,
                     physics: const NeverScrollableScrollPhysics(),
+                    // Room for the glow, which the scroll view would cut off.
+                    // The window has these 4 dp to spare on the left.
+                    padding: const EdgeInsets.fromLTRB(4, 8, 0, 8),
                     child: Row(
                       children: [
                         for (final u in _users)
