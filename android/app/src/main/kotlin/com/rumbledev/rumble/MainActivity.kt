@@ -3,6 +3,7 @@ package com.rumbledev.rumble
 import android.content.Context
 import android.content.Intent
 import androidx.annotation.NonNull
+import com.pravera.flutter_foreground_task.service.ForegroundService
 import flutter.overlay.window.flutter_overlay_window.OverlayService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,12 +20,13 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
     }
 
-    // Closing Rumble takes the floating button with it. Going to the background
-    // does not. Swiping it out of the recent apps is covered by stopWithTask
-    // in the manifest.
+    // Closing Rumble takes the floating button and the connection notification
+    // with it. Going to the background does not. Swiping it out of the recent
+    // apps is covered by stopWithTask in the manifest.
     override fun onDestroy() {
         if (isFinishing) {
             stopService(Intent(this, OverlayService::class.java))
+            stopService(Intent(this, ForegroundService::class.java))
         }
         super.onDestroy()
     }

@@ -29,13 +29,29 @@ class DefaultDeviceLister implements DeviceLister {
   Future<List<AudioDevice>> listOutputDevices() => listAudioOutputDevices();
 }
 
+// Replaced in tests, which have no server to log in to
+typedef MumbleLogin =
+    Future<dumble.MumbleClient> Function(dumble.ConnectionOptions options);
+
+Future<dumble.MumbleClient> _loginToServer(dumble.ConnectionOptions options) =>
+    dumble.MumbleClient.connect(
+      options: options,
+      onBadCertificate: (cert) => true,
+      useUdp: true,
+    );
+
 class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   final RustAudioEngine _rustEngine;
   final DeviceLister _deviceLister;
+  final MumbleLogin _login;
 
-  MumbleService({RustAudioEngine? rustEngine, DeviceLister? deviceLister})
-    : _rustEngine = rustEngine ?? RustAudioEngine(),
-      _deviceLister = deviceLister ?? DefaultDeviceLister();
+  MumbleService({
+    RustAudioEngine? rustEngine,
+    DeviceLister? deviceLister,
+    MumbleLogin? login,
+  }) : _rustEngine = rustEngine ?? RustAudioEngine(),
+       _deviceLister = deviceLister ?? DefaultDeviceLister(),
+       _login = login ?? _loginToServer;
   dumble.MumbleClient? _dumbleClient;
   bool _isConnected = false;
   String? _error;
@@ -238,6 +254,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _trackedChannelListeners.clear();
     notifyListeners();
 
+    var loggedIn = false;
     try {
       _currentServer = server;
       SecurityContext? context;
@@ -276,11 +293,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         await Future.delayed(const Duration(milliseconds: 100));
       }
 
-      final login = dumble.MumbleClient.connect(
-        options: options,
-        onBadCertificate: (cert) => true,
-        useUdp: true,
-      );
+      final login = _login(options);
       try {
         // Added a timeout to avoid hangs on iOS
         _dumbleClient = await login.timeout(const Duration(seconds: 10));
@@ -294,6 +307,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         rethrow;
       }
 
+      loggedIn = true;
       _isConnected = true;
       _dumbleClient!.add(this);
 
@@ -341,6 +355,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _addSystemMessage('Connected.');
       notifyListeners();
     } catch (e) {
+      // After the login, the server and the notification still count us as
+      // being there, so leave properly
+      if (loggedIn) await disconnect();
       _error = e.toString();
       _isConnected = false;
       _currentServer = null;
