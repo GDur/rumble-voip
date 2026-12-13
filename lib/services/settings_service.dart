@@ -33,6 +33,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kPttHoldMs = 'ptt_hold_ms';
   static const String _kPtStartDelayMs = 'ptt_start_delay_ms';
   static const String _kFloatingPttEnabled = 'floating_ptt_enabled';
+  static const String _kEchoCancellation = 'echo_cancellation';
 
   final SharedPreferences _prefs;
 
@@ -59,10 +60,12 @@ class SettingsService extends ChangeNotifier {
   int _pttHoldMs;
   int _pttStartDelayMs;
   bool _floatingPttEnabled;
+  bool _echoCancellation;
 
   SettingsService(this._prefs)
     : _pttKey = PttKey.values[_prefs.getInt(_kPttKey) ?? 0],
       _pttSuppress = _prefs.getBool(_kPttSuppress) ?? true,
+      _echoCancellation = _prefs.getBool(_kEchoCancellation) ?? true,
       _themeMode = ThemeMode.values[_prefs.getInt(_kThemeMode) ?? 2],
       _reconnectToLastServer = _prefs.getBool(_kReconnectToLastServer) ?? false,
       _lastServerJson = _prefs.getString(_kLastServerJson),
@@ -125,6 +128,7 @@ class SettingsService extends ChangeNotifier {
 
   PttKey get pttKey => _pttKey;
   bool get pttSuppress => _pttSuppress;
+  bool get echoCancellation => _echoCancellation;
   ThemeMode get themeMode => _themeMode;
   Map<String, dynamic>? get customHotkey => _customHotkey;
   bool get reconnectToLastServer => _reconnectToLastServer;
@@ -166,6 +170,12 @@ class SettingsService extends ChangeNotifier {
       _customHotkey = null; // Clear custom when preset is chosen
       await _prefs.remove(_kCustomHotkey);
     }
+    notifyListeners();
+  }
+
+  Future<void> setEchoCancellation(bool enabled) async {
+    _echoCancellation = enabled;
+    await _prefs.setBool(_kEchoCancellation, enabled);
     notifyListeners();
   }
 

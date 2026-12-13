@@ -16,6 +16,15 @@ void main() {
       expect(settings.incomingJitterBufferMs, 40);
       expect(settings.rememberLastChannel, true);
       expect(settings.hideEmptyChannels, false);
+      expect(settings.echoCancellation, true);
+    });
+
+    test('remembers that echo cancellation was switched off', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      await SettingsService(prefs).setEchoCancellation(false);
+
+      expect(SettingsService(prefs).echoCancellation, false);
     });
 
     test('never gives a jitter buffer that would silence playback', () async {

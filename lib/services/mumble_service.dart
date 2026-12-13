@@ -67,7 +67,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   int? _targetChannelId;
   void Function(MumbleServer)? onServerUpdated;
   bool _audioInitialized = false;
-  bool _echoCancellationEnabled = false;
+  bool _echoCancellationEnabled = true;
 
   // "My voice is not getting through" (reported by the audio engine).
   final VoiceDebugLog _voiceLog = VoiceDebugLog();
@@ -169,6 +169,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     String? playbackDeviceId,
   ) async {
     _settings = settings;
+    _echoCancellationEnabled = settings.echoCancellation;
 
     // Wire up Rust audio engine events
     _audioEventSubscription = _rustEngine.getEventStream().listen((event) {
@@ -728,6 +729,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   void setEchoCancellation(bool enabled) {
     _echoCancellationEnabled = enabled;
+    _settings.setEchoCancellation(enabled);
     _rustEngine.setEchoCancellation(enabled: enabled);
     notifyListeners();
   }

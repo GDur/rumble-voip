@@ -192,7 +192,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Echo cancellation (AEC)'), findsOneWidget);
     expect(find.textContaining('tries to catch it'), findsOneWidget);
-    expect(mumble.echoCancellationEnabled, isFalse);
+    expect(mumble.echoCancellationEnabled, isTrue);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const ValueKey('help-dialog-close')));
     await tester.pumpAndSettle();
@@ -208,15 +208,16 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(setting);
     await tester.pumpAndSettle();
-    expect(mumble.echoCancellationEnabled, isTrue);
-    verify(() => engine.setEchoCancellation(enabled: true)).called(1);
+    expect(mumble.echoCancellationEnabled, isFalse);
+    verify(() => engine.setEchoCancellation(enabled: false)).called(1);
+    expect(settings.echoCancellation, isFalse);
     await tester.tap(find.byKey(const ValueKey('help-Echo cancellation')));
     await tester.pumpAndSettle();
     expect(find.textContaining('tries to catch it'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.tap(setting);
     await tester.pumpAndSettle();
-    expect(mumble.echoCancellationEnabled, isFalse);
+    expect(mumble.echoCancellationEnabled, isTrue);
     await tester.tap(find.byKey(const ValueKey('settings-page-back')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('settings-back')));
@@ -225,13 +226,13 @@ void main() {
     // A tap still only switches the canceller
     await tester.tap(chip);
     await tester.pumpAndSettle();
-    expect(mumble.echoCancellationEnabled, isTrue);
+    expect(mumble.echoCancellationEnabled, isFalse);
     expect(panel, findsNothing);
 
     await tester.longPress(chip);
     await tester.pumpAndSettle();
     expect(panel, findsOneWidget);
-    expect(mumble.echoCancellationEnabled, isTrue);
+    expect(mumble.echoCancellationEnabled, isFalse);
     expect(find.text('Waiting for audio…'), findsOneWidget);
 
     await emit(10, _reading(aec: false, outgoing: -20));

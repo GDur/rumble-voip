@@ -57,11 +57,11 @@ const echoCancellationHelp = SettingHelp(
   'microphone, so they hear themselves. Echo cancellation (AEC) tries to catch '
   'it before it is sent back.',
   [
-    'Friends hear themselves, or you use a speaker: turn it on.',
-    'You use headphones: leave it off, there is hardly any echo.',
+    'Friends hear themselves, or you use a speaker: leave it on.',
+    'You use headphones: you can turn it off, there is hardly any echo.',
     'Friends say you cut out or sound strange: turn it off.',
     'It only catches what Rumble plays, not other apps.',
-    'It is off again each time you start Rumble.',
+    'It starts switched on. Rumble remembers if you turn it off.',
     'To see how well it works, hold (or right-click) the AEC button while '
         'connected.',
   ],
