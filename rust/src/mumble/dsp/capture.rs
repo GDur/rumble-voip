@@ -1,5 +1,6 @@
 use crate::mumble::codec::opus::OpusEncoder;
 use crate::mumble::config::MumbleConfig;
+use crate::mumble::dsp::voice_gate::VoiceGate;
 use crate::mumble::dsp::watchdog::Levels;
 use crate::mumble::dsp::{
     AudioPacket, INTERNAL_FRAME_MS, INTERNAL_FRAME_SIZE, INTERNAL_SAMPLE_RATE,
@@ -16,6 +17,10 @@ pub struct CapturePipeline {
     resampler: Option<PushSincResampler>,
     apm: AudioProcessing,
     encoder: OpusEncoder,
+    /// Some while speech decides what is sent.
+    voice_gate: Option<VoiceGate>,
+    /// Whether the last packet was one to send.
+    sending: bool,
     // Captured PCM with in `input_bitrate`.
     // Buffer size of 8192 accommodates maximum 120ms frames at 48kHz (5760 samples) safely.
     incoming_pcm_buffer: Vec<f32>,
@@ -81,6 +86,8 @@ impl CapturePipeline {
             resampler,
             apm,
             encoder,
+            voice_gate: None,
+            sending: false,
             incoming_pcm_buffer,
             opus_buf,
             outgoing_packet_sample_count,
@@ -133,6 +140,7 @@ impl CapturePipeline {
         while self.incoming_pcm_buffer.len() >= input_samples_per_packet && !packets.is_full() {
             // Buffer for a single outgoing packet
             let mut packet_data = heapless::Vec::<f32, MAX_PACKET_SAMPLES>::new();
+            let mut send_packet = false;
 
             for _ in 0..frames_per_packet {
                 // 1. Interleave reference frame processing for AEC.
@@ -166,9 +174,16 @@ impl CapturePipeline {
 
                 // Add to packet data if we are sending voice
                 if send_voice {
+                    let mut outgoing = processed_frame;
+                    send_packet |= match &mut self.voice_gate {
+                        Some(gate) => gate.pass(&mut outgoing),
+                        None => true,
+                    };
                     packet_data
-                        .extend_from_slice(&processed_frame)
+                        .extend_from_slice(&outgoing)
                         .expect("Packet data overflow");
+                } else if let Some(gate) = &mut self.voice_gate {
+                    gate.forget();
                 }
 
                 // Remove frame from buffer
@@ -178,8 +193,9 @@ impl CapturePipeline {
                     .truncate(self.incoming_pcm_buffer.len() - self.input_samples_per_10ms);
             }
 
-            // Encode packet only if we are sending voice
-            if send_voice {
+            // Encode packet only if it is one to send
+            self.sending = send_packet;
+            if send_packet {
                 if let Ok(len) = self.encoder.encode(
                     &packet_data,
                     self.outgoing_packet_sample_count,
@@ -197,6 +213,19 @@ impl CapturePipeline {
         }
 
         packets
+    }
+
+    /// Lets speech alone decide what of the allowed audio is sent.
+    pub fn set_voice_activation(&mut self, enabled: bool) {
+        if enabled != self.voice_gate.is_some() {
+            self.voice_gate = enabled.then(VoiceGate::new);
+            self.sending = false;
+        }
+    }
+
+    /// Whether the last packet was one to send.
+    pub fn is_sending(&self) -> bool {
+        self.sending
     }
 
     pub fn reset_encoder(&mut self) {
@@ -308,5 +337,22 @@ mod tests {
         pipeline.push_pcm(&vec![0.0; INTERNAL_FRAME_SIZE * 20]);
         assert_eq!(pipeline.process(true, &rx).len(), 16);
         assert_eq!(pipeline.process(true, &rx).len(), 4);
+    }
+
+    #[test]
+    fn voice_activation_leaves_silence_unsent() {
+        let mut pipeline = CapturePipeline::new(48000, &MumbleConfig::default());
+        let (_tx, rx) = crossbeam_channel::bounded(1);
+
+        pipeline.set_voice_activation(true);
+        pipeline.push_pcm(&[0.0; 48000]);
+        assert!(pipeline.process(true, &rx).is_empty());
+        assert!(!pipeline.is_sending());
+
+        // Without it the same silence goes out, as with push-to-talk
+        pipeline.set_voice_activation(false);
+        pipeline.push_pcm(&[0.0; 4800]);
+        assert_eq!(pipeline.process(true, &rx).len(), 10);
+        assert!(pipeline.is_sending());
     }
 }

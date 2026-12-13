@@ -1,3 +1,4 @@
+import 'package:rumble/src/rust/mumble/config.dart';
 import 'dart:math';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -34,6 +35,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kPtStartDelayMs = 'ptt_start_delay_ms';
   static const String _kFloatingPttEnabled = 'floating_ptt_enabled';
   static const String _kEchoCancellation = 'echo_cancellation';
+  static const String _kTransmissionMode = 'transmission_mode';
 
   final SharedPreferences _prefs;
 
@@ -61,11 +63,16 @@ class SettingsService extends ChangeNotifier {
   int _pttStartDelayMs;
   bool _floatingPttEnabled;
   bool _echoCancellation;
+  TransmissionMode _transmissionMode;
 
   SettingsService(this._prefs)
     : _pttKey = PttKey.values[_prefs.getInt(_kPttKey) ?? 0],
       _pttSuppress = _prefs.getBool(_kPttSuppress) ?? true,
       _echoCancellation = _prefs.getBool(_kEchoCancellation) ?? true,
+      _transmissionMode = TransmissionMode.values.firstWhere(
+        (mode) => mode.name == _prefs.getString(_kTransmissionMode),
+        orElse: () => TransmissionMode.pushToTalk,
+      ),
       _themeMode = ThemeMode.values[_prefs.getInt(_kThemeMode) ?? 2],
       _reconnectToLastServer = _prefs.getBool(_kReconnectToLastServer) ?? false,
       _lastServerJson = _prefs.getString(_kLastServerJson),
@@ -129,6 +136,7 @@ class SettingsService extends ChangeNotifier {
   PttKey get pttKey => _pttKey;
   bool get pttSuppress => _pttSuppress;
   bool get echoCancellation => _echoCancellation;
+  TransmissionMode get transmissionMode => _transmissionMode;
   ThemeMode get themeMode => _themeMode;
   Map<String, dynamic>? get customHotkey => _customHotkey;
   bool get reconnectToLastServer => _reconnectToLastServer;
@@ -176,6 +184,12 @@ class SettingsService extends ChangeNotifier {
   Future<void> setEchoCancellation(bool enabled) async {
     _echoCancellation = enabled;
     await _prefs.setBool(_kEchoCancellation, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setTransmissionMode(TransmissionMode mode) async {
+    _transmissionMode = mode;
+    await _prefs.setString(_kTransmissionMode, mode.name);
     notifyListeners();
   }
 

@@ -55,7 +55,7 @@ extension AudioEventPatterns on AudioEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AudioEvent_AudioVolume value)?  audioVolume,TResult Function( AudioEvent_UserTalking value)?  userTalking,TResult Function( AudioEvent_Disconnected value)?  disconnected,TResult Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult Function( AudioEvent_EchoLevels value)?  echoLevels,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AudioEvent_AudioVolume value)?  audioVolume,TResult Function( AudioEvent_UserTalking value)?  userTalking,TResult Function( AudioEvent_Disconnected value)?  disconnected,TResult Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult Function( AudioEvent_EchoLevels value)?  echoLevels,TResult Function( AudioEvent_Transmitting value)?  transmitting,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
@@ -63,7 +63,8 @@ return audioVolume(_that);case AudioEvent_UserTalking() when userTalking != null
 return userTalking(_that);case AudioEvent_Disconnected() when disconnected != null:
 return disconnected(_that);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that);case AudioEvent_EchoLevels() when echoLevels != null:
-return echoLevels(_that);case _:
+return echoLevels(_that);case AudioEvent_Transmitting() when transmitting != null:
+return transmitting(_that);case _:
   return orElse();
 
 }
@@ -81,7 +82,7 @@ return echoLevels(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AudioEvent_AudioVolume value)  audioVolume,required TResult Function( AudioEvent_UserTalking value)  userTalking,required TResult Function( AudioEvent_Disconnected value)  disconnected,required TResult Function( AudioEvent_VoiceProblem value)  voiceProblem,required TResult Function( AudioEvent_EchoLevels value)  echoLevels,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AudioEvent_AudioVolume value)  audioVolume,required TResult Function( AudioEvent_UserTalking value)  userTalking,required TResult Function( AudioEvent_Disconnected value)  disconnected,required TResult Function( AudioEvent_VoiceProblem value)  voiceProblem,required TResult Function( AudioEvent_EchoLevels value)  echoLevels,required TResult Function( AudioEvent_Transmitting value)  transmitting,}){
 final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume():
@@ -89,7 +90,8 @@ return audioVolume(_that);case AudioEvent_UserTalking():
 return userTalking(_that);case AudioEvent_Disconnected():
 return disconnected(_that);case AudioEvent_VoiceProblem():
 return voiceProblem(_that);case AudioEvent_EchoLevels():
-return echoLevels(_that);}
+return echoLevels(_that);case AudioEvent_Transmitting():
+return transmitting(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -103,7 +105,7 @@ return echoLevels(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AudioEvent_AudioVolume value)?  audioVolume,TResult? Function( AudioEvent_UserTalking value)?  userTalking,TResult? Function( AudioEvent_Disconnected value)?  disconnected,TResult? Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult? Function( AudioEvent_EchoLevels value)?  echoLevels,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AudioEvent_AudioVolume value)?  audioVolume,TResult? Function( AudioEvent_UserTalking value)?  userTalking,TResult? Function( AudioEvent_Disconnected value)?  disconnected,TResult? Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult? Function( AudioEvent_EchoLevels value)?  echoLevels,TResult? Function( AudioEvent_Transmitting value)?  transmitting,}){
 final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
@@ -111,7 +113,8 @@ return audioVolume(_that);case AudioEvent_UserTalking() when userTalking != null
 return userTalking(_that);case AudioEvent_Disconnected() when disconnected != null:
 return disconnected(_that);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that);case AudioEvent_EchoLevels() when echoLevels != null:
-return echoLevels(_that);case _:
+return echoLevels(_that);case AudioEvent_Transmitting() when transmitting != null:
+return transmitting(_that);case _:
   return null;
 
 }
@@ -128,14 +131,15 @@ return echoLevels(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( double field0)?  audioVolume,TResult Function( int field0,  bool field1)?  userTalking,TResult Function( String field0)?  disconnected,TResult Function( String field0,  String field1)?  voiceProblem,TResult Function( EchoReading field0)?  echoLevels,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( double field0)?  audioVolume,TResult Function( int field0,  bool field1)?  userTalking,TResult Function( String field0)?  disconnected,TResult Function( String field0,  String field1)?  voiceProblem,TResult Function( EchoReading field0)?  echoLevels,TResult Function( bool field0)?  transmitting,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
 return audioVolume(_that.field0);case AudioEvent_UserTalking() when userTalking != null:
 return userTalking(_that.field0,_that.field1);case AudioEvent_Disconnected() when disconnected != null:
 return disconnected(_that.field0);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that.field0,_that.field1);case AudioEvent_EchoLevels() when echoLevels != null:
-return echoLevels(_that.field0);case _:
+return echoLevels(_that.field0);case AudioEvent_Transmitting() when transmitting != null:
+return transmitting(_that.field0);case _:
   return orElse();
 
 }
@@ -153,14 +157,15 @@ return echoLevels(_that.field0);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( double field0)  audioVolume,required TResult Function( int field0,  bool field1)  userTalking,required TResult Function( String field0)  disconnected,required TResult Function( String field0,  String field1)  voiceProblem,required TResult Function( EchoReading field0)  echoLevels,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( double field0)  audioVolume,required TResult Function( int field0,  bool field1)  userTalking,required TResult Function( String field0)  disconnected,required TResult Function( String field0,  String field1)  voiceProblem,required TResult Function( EchoReading field0)  echoLevels,required TResult Function( bool field0)  transmitting,}) {final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume():
 return audioVolume(_that.field0);case AudioEvent_UserTalking():
 return userTalking(_that.field0,_that.field1);case AudioEvent_Disconnected():
 return disconnected(_that.field0);case AudioEvent_VoiceProblem():
 return voiceProblem(_that.field0,_that.field1);case AudioEvent_EchoLevels():
-return echoLevels(_that.field0);}
+return echoLevels(_that.field0);case AudioEvent_Transmitting():
+return transmitting(_that.field0);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -174,14 +179,15 @@ return echoLevels(_that.field0);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( double field0)?  audioVolume,TResult? Function( int field0,  bool field1)?  userTalking,TResult? Function( String field0)?  disconnected,TResult? Function( String field0,  String field1)?  voiceProblem,TResult? Function( EchoReading field0)?  echoLevels,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( double field0)?  audioVolume,TResult? Function( int field0,  bool field1)?  userTalking,TResult? Function( String field0)?  disconnected,TResult? Function( String field0,  String field1)?  voiceProblem,TResult? Function( EchoReading field0)?  echoLevels,TResult? Function( bool field0)?  transmitting,}) {final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
 return audioVolume(_that.field0);case AudioEvent_UserTalking() when userTalking != null:
 return userTalking(_that.field0,_that.field1);case AudioEvent_Disconnected() when disconnected != null:
 return disconnected(_that.field0);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that.field0,_that.field1);case AudioEvent_EchoLevels() when echoLevels != null:
-return echoLevels(_that.field0);case _:
+return echoLevels(_that.field0);case AudioEvent_Transmitting() when transmitting != null:
+return transmitting(_that.field0);case _:
   return null;
 
 }
@@ -517,6 +523,72 @@ class _$AudioEvent_EchoLevelsCopyWithImpl<$Res>
   return _then(AudioEvent_EchoLevels(
 null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as EchoReading,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class AudioEvent_Transmitting extends AudioEvent {
+  const AudioEvent_Transmitting(this.field0): super._();
+  
+
+@override final  bool field0;
+
+/// Create a copy of AudioEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AudioEvent_TransmittingCopyWith<AudioEvent_Transmitting> get copyWith => _$AudioEvent_TransmittingCopyWithImpl<AudioEvent_Transmitting>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AudioEvent_Transmitting&&(identical(other.field0, field0) || other.field0 == field0));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,field0);
+
+@override
+String toString() {
+  return 'AudioEvent.transmitting(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AudioEvent_TransmittingCopyWith<$Res> implements $AudioEventCopyWith<$Res> {
+  factory $AudioEvent_TransmittingCopyWith(AudioEvent_Transmitting value, $Res Function(AudioEvent_Transmitting) _then) = _$AudioEvent_TransmittingCopyWithImpl;
+@useResult
+$Res call({
+ bool field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$AudioEvent_TransmittingCopyWithImpl<$Res>
+    implements $AudioEvent_TransmittingCopyWith<$Res> {
+  _$AudioEvent_TransmittingCopyWithImpl(this._self, this._then);
+
+  final AudioEvent_Transmitting _self;
+  final $Res Function(AudioEvent_Transmitting) _then;
+
+/// Create a copy of AudioEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(AudioEvent_Transmitting(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as bool,
   ));
 }
 

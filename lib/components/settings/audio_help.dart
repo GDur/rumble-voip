@@ -129,3 +129,15 @@ const outputDelayHelp = SettingHelp(
     _nextConnect,
   ],
 );
+
+const transmissionModeHelp = SettingHelp(
+  'When your microphone is sent to the others.',
+  [
+    'Push to talk: only while you hold the button or key.',
+    'Voice activated: whenever someone near your microphone speaks. It cannot '
+        'tell your voice from another one in the room.',
+    'Always send: all the time, also when you are silent.',
+    'Muting yourself stops it in every mode.',
+    'Using a speaker: keep echo cancellation on.',
+  ],
+);

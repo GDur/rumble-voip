@@ -8,6 +8,8 @@ import 'hardware/audio.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 class MumbleConfig {
+  final TransmissionMode transmissionMode;
+
   /// Target bitrate for the Opus encoder in bits per second (e.g. 72000).
   final int outgoingAudioBitrate;
 
@@ -34,6 +36,7 @@ class MumbleConfig {
   final bool echoCancellation;
 
   const MumbleConfig({
+    required this.transmissionMode,
     required this.outgoingAudioBitrate,
     required this.outgoingAudioMsPerPacket,
     required this.incomingJitterBufferMs,
@@ -46,6 +49,7 @@ class MumbleConfig {
 
   @override
   int get hashCode =>
+      transmissionMode.hashCode ^
       outgoingAudioBitrate.hashCode ^
       outgoingAudioMsPerPacket.hashCode ^
       incomingJitterBufferMs.hashCode ^
@@ -60,6 +64,7 @@ class MumbleConfig {
       identical(this, other) ||
       other is MumbleConfig &&
           runtimeType == other.runtimeType &&
+          transmissionMode == other.transmissionMode &&
           outgoingAudioBitrate == other.outgoingAudioBitrate &&
           outgoingAudioMsPerPacket == other.outgoingAudioMsPerPacket &&
           incomingJitterBufferMs == other.incomingJitterBufferMs &&
@@ -68,4 +73,16 @@ class MumbleConfig {
           captureHwBufferSize == other.captureHwBufferSize &&
           captureDeviceId == other.captureDeviceId &&
           echoCancellation == other.echoCancellation;
+}
+
+/// When the microphone is sent.
+enum TransmissionMode {
+  /// While the talk button or key is held.
+  pushToTalk,
+
+  /// While someone is speaking.
+  voiceActivity,
+
+  /// All the time.
+  continuous,
 }

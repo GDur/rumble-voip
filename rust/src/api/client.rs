@@ -22,6 +22,8 @@ pub enum AudioEvent {
     VoiceProblem(String, String),
     /// About twice a second, for the echo readout.
     EchoLevels(EchoReading),
+    /// Your own voice started or stopped going out.
+    Transmitting(bool),
 }
 
 /// Levels of the last half second, in dB below full scale (-90 is silence).
@@ -80,6 +82,7 @@ pub struct RustAudioEngine {
     voice_cmd_tx:
         Arc<Mutex<Option<tokio::sync::mpsc::Sender<crate::mumble::net::voice::VoiceCommand>>>>,
     ptt_active: Arc<std::sync::atomic::AtomicBool>,
+    mic_muted: Arc<std::sync::atomic::AtomicBool>,
     current_rms: Arc<std::sync::atomic::AtomicU32>,
     global_volume: Arc<std::sync::atomic::AtomicU32>,
     input_gain: Arc<std::sync::atomic::AtomicU32>,
@@ -111,6 +114,7 @@ impl RustAudioEngine {
             voice_cmd_tx: Arc::new(Mutex::new(None)),
             voice_restart: Arc::new(std::sync::atomic::AtomicU32::new(0)),
             ptt_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            mic_muted: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             current_rms: Arc::new(std::sync::atomic::AtomicU32::new(0.0f32.to_bits())),
             global_volume: Arc::new(std::sync::atomic::AtomicU32::new(1.0f32.to_bits())),
             input_gain: Arc::new(std::sync::atomic::AtomicU32::new(1.0f32.to_bits())),
@@ -227,6 +231,7 @@ impl RustAudioEngine {
 
         let config = self.config.lock().unwrap().clone();
         let ptt_active = self.ptt_active.clone();
+        let mic_muted = self.mic_muted.clone();
         let current_rms = self.current_rms.clone();
         let input_gain = self.input_gain.clone();
         let global_volume = self.global_volume.clone();
@@ -278,6 +283,7 @@ impl RustAudioEngine {
             in_notify_rx,
             network_tx,
             ptt_active,
+            mic_muted,
             input_rate,
             self.config.clone(),
             inj_rx,
@@ -327,6 +333,13 @@ impl RustAudioEngine {
     pub fn set_ptt(&self, active: bool) {
         self.ptt_active
             .store(active, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Nothing of your voice goes out while muted, whatever the mode.
+    #[frb(sync)]
+    pub fn set_mic_muted(&self, muted: bool) {
+        self.mic_muted
+            .store(muted, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn set_input_gain(&self, gain: f32) {

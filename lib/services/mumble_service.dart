@@ -62,6 +62,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   int? _selfSession;
   int _unreadMessagesCount = 0;
   bool _isLocalPttActive = false;
+  TransmissionMode _transmissionMode = TransmissionMode.pushToTalk;
+  // What the engine reports: your voice is going out
+  bool _isTransmitting = false;
   late SettingsService _settings;
   MumbleServer? _currentServer;
   int? _targetChannelId;
@@ -110,7 +113,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   int? get selfSession => _selfSession;
   Map<int, bool> get talkingUsers {
     final res = {for (var uid in _talkingUsers) uid: true};
-    if (_isLocalPttActive && _selfSession != null) {
+    if (_selfTalking && _selfSession != null) {
       res[_selfSession!] = true;
     }
     return res;
@@ -125,7 +128,15 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       ? _channels.firstWhere((c) => c.id == self!.channelId).name
       : 'Not Connected';
   bool get isTalking =>
-      _isLocalPttActive || _talkingUsers.contains(_selfSession);
+      _selfTalking || _talkingUsers.contains(_selfSession);
+
+  TransmissionMode get transmissionMode => _transmissionMode;
+
+  /// In push-to-talk the button says so before the engine does.
+  bool get _selfTalking =>
+      _transmissionMode == TransmissionMode.pushToTalk
+      ? _isLocalPttActive
+      : _isTransmitting;
   double get currentVolume => volumeNotifier.value;
   bool get isSuppressed => self?.isSuppressed ?? false;
 
@@ -170,6 +181,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   ) async {
     _settings = settings;
     _echoCancellationEnabled = settings.echoCancellation;
+    _transmissionMode = settings.transmissionMode;
 
     // Wire up Rust audio engine events
     _audioEventSubscription = _rustEngine.getEventStream().listen((event) {
@@ -196,6 +208,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           disconnect();
         },
         voiceProblem: _onVoiceProblem,
+        transmitting: (sending) {
+          _isTransmitting = sending;
+          _syncUsers();
+          notifyListeners();
+        },
         echoLevels: echoReadout.add,
       );
     });
@@ -392,6 +409,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _channels = [];
       _users.clear();
       _talkingUsers.clear();
+      _isTransmitting = false;
       _trackedUserListeners.clear();
       _trackedChannelListeners.clear();
       _audioInitialized = false;
@@ -545,6 +563,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     }
   }
 
+  static bool _cannotBeHeard(dumble.User user) =>
+      user.selfMute == true ||
+      user.mute == true ||
+      user.selfDeaf == true ||
+      user.deaf == true ||
+      user.suppress == true;
+
   void _syncUsers() {
     if (_dumbleClient == null) return;
 
@@ -580,6 +605,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       selfFromMap.requestUserTexture();
     }
     _users[selfFromMap.session] = _mapUser(selfFromMap);
+
+    // Nothing of your voice leaves the device while muted, in any mode
+    _rustEngine.setMicMuted(muted: _cannotBeHeard(selfFromMap));
 
     notifyListeners();
 
@@ -637,7 +665,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       name: u.name ?? 'Unknown',
       channelId: u.channel.channelId,
       isTalking:
-          (_isLocalPttActive && u.session == _selfSession) ||
+          (_selfTalking && u.session == _selfSession) ||
           _talkingUsers.contains(u.session),
       isMuted: (u.mute == true) || (u.selfMute == true),
       isDeafened: (u.deaf == true) || (u.selfDeaf == true),
@@ -727,6 +755,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _rustEngine.setUserVolume(sessionId: sessionId, volume: volume);
   }
 
+  Future<void> setTransmissionMode(TransmissionMode mode) async {
+    _transmissionMode = mode;
+    _settings.setTransmissionMode(mode);
+    notifyListeners();
+    await updateAudioSettings();
+  }
+
   void setEchoCancellation(bool enabled) {
     _echoCancellationEnabled = enabled;
     _settings.setEchoCancellation(enabled);
@@ -739,6 +774,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     final isCurrentlyMuted = _dumbleClient!.self.selfMute ?? false;
     _dumbleClient!.self.setSelfMute(mute: !isCurrentlyMuted);
     _syncUsers(); // Immediate local sync for snappy UI
+    // Stop or start sending at once, before the server confirms
+    _rustEngine.setMicMuted(muted: !isCurrentlyMuted);
   }
 
   void toggleDeafen() {
@@ -819,6 +856,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       captureDeviceId: captureDeviceId ?? captureDevice,
       playbackDeviceId: playbackDeviceId ?? playbackDevice,
       echoCancellation: _echoCancellationEnabled,
+      transmissionMode: _transmissionMode,
     );
     await _rustEngine.setConfig(config: bridgeConfig);
 

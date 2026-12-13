@@ -2,10 +2,11 @@ pub mod capture;
 pub mod echo_meter;
 pub mod playback;
 pub mod user_stream;
+pub mod voice_gate;
 pub mod watchdog;
 
 use crate::api::client::AudioEvent;
-use crate::mumble::config::{MumbleConfig, RbConsumer, RbProducer};
+use crate::mumble::config::{MumbleConfig, RbConsumer, RbProducer, TransmissionMode};
 use crate::mumble::dsp::capture::CapturePipeline;
 use crate::mumble::dsp::echo_meter::EchoMeter;
 use crate::mumble::dsp::playback::PlaybackMixer;
@@ -81,6 +82,7 @@ pub fn spawn_encode_thread(
     input_notify: Receiver<()>,
     network_tx: tokio::sync::mpsc::Sender<AudioPacket>,
     ptt_active: Arc<AtomicBool>,
+    mic_muted: Arc<AtomicBool>,
     input_rate: u32,
     config_arc: Arc<std::sync::Mutex<MumbleConfig>>,
     mut debug_inject_rx: tokio::sync::mpsc::Receiver<Vec<f32>>,
@@ -92,7 +94,7 @@ pub fn spawn_encode_thread(
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
         let mut pipeline = CapturePipeline::new(input_rate, &initial_config);
-        let mut was_ptt = false;
+        let mut was_sending = false;
         let mut last_aec = initial_config.echo_cancellation;
 
         let mut watchdog = VoiceWatchdog::default();
@@ -137,22 +139,19 @@ pub fn spawn_encode_thread(
                 pipeline.push_pcm(&samples);
             }
 
-            let ptt = ptt_active.load(Ordering::Relaxed);
-            if ptt {
-                was_ptt = true;
-            } else if was_ptt {
-                was_ptt = false;
-                // Send an empty packet to signal end of transmission.
-                let _ = network_tx.try_send(AudioPacket::new(heapless::Vec::new(), true));
-                // Reset encoder state for a fresh start on next PTT
-                pipeline.reset_encoder();
-            }
+            let mode = config_arc.lock().unwrap().transmission_mode;
+            pipeline.set_voice_activation(mode == TransmissionMode::VoiceActivity);
+            let wanted = match mode {
+                TransmissionMode::PushToTalk => ptt_active.load(Ordering::Relaxed),
+                TransmissionMode::VoiceActivity | TransmissionMode::Continuous => true,
+            };
+            let send_voice = wanted && !mic_muted.load(Ordering::Relaxed);
 
             // Even if not sending, we still process the capture data to keep AEC
             // synced and consume any pending reference frames. A panic in there
             // must not silently end this thread: rebuild and report instead.
             let processed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                pipeline.process(ptt, &aec_rx)
+                pipeline.process(send_voice, &aec_rx)
             }));
             let packets = match processed {
                 Ok(packets) => packets,
@@ -180,6 +179,18 @@ pub fn spawn_encode_thread(
                 }
             }
 
+            let sending = send_voice && pipeline.is_sending();
+            if sending != was_sending {
+                was_sending = sending;
+                if !sending {
+                    // Send an empty packet to signal end of transmission.
+                    let _ = network_tx.try_send(AudioPacket::new(heapless::Vec::new(), true));
+                    // Reset encoder state for a fresh start next time
+                    pipeline.reset_encoder();
+                }
+                let _ = event_sink.add(AudioEvent::Transmitting(sending));
+            }
+
             let levels = pipeline.take_levels();
             if let Some(window) = meter.add(levels) {
                 let queue_ms = aec_rx.len() as u32 * 10;
@@ -188,8 +199,13 @@ pub fn spawn_encode_thread(
                 )));
             }
             // Without a microphone, silence is expected and already reported.
+            // While speech decides, silence is no fault: only check what it let through.
+            let expected = match mode {
+                TransmissionMode::VoiceActivity => sending,
+                TransmissionMode::PushToTalk | TransmissionMode::Continuous => send_voice,
+            };
             let status = has_input
-                .then(|| watchdog.update(Instant::now(), ptt, count, sent, levels))
+                .then(|| watchdog.update(Instant::now(), expected, count, sent, levels))
                 .flatten();
             if let Some(status) = status {
                 let kind = match status {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/src/rust/mumble/hardware/audio.dart';
+import 'package:rumble/src/rust/mumble/config.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
 import 'package:rumble/components/settings/audio_help.dart';
@@ -22,6 +23,12 @@ class AudioInputTab extends StatelessWidget {
     required this.onUpdate,
     this.showTitle = true,
   });
+
+  static String _modeName(TransmissionMode mode) => switch (mode) {
+    TransmissionMode.pushToTalk => 'Push to talk',
+    TransmissionMode.voiceActivity => 'Voice activated',
+    TransmissionMode.continuous => 'Always send',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -168,6 +175,27 @@ class AudioInputTab extends StatelessWidget {
           const Text(
             'Speak into your mic to see the level.',
             style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+          const SizedBox(height: 16),
+          const SettingLabel(
+            title: 'Transmission',
+            help: transmissionModeHelp,
+          ),
+          const SizedBox(height: 4),
+          ShadSelect<TransmissionMode>(
+            key: const ValueKey('transmission-mode'),
+            initialValue: mumbleService.transmissionMode,
+            onChanged: (mode) async {
+              if (mode == null) return;
+              await mumbleService.setTransmissionMode(mode);
+              onUpdate(() {});
+            },
+            selectedOptionBuilder: (context, mode) =>
+                Text(_modeName(mode)),
+            options: [
+              for (final mode in TransmissionMode.values)
+                ShadOption(value: mode, child: Text(_modeName(mode))),
+            ],
           ),
           const SizedBox(height: 16),
           // The same switch as the AEC button on the main screen

@@ -50,6 +50,9 @@ abstract class RustAudioEngine implements RustOpaqueInterface {
 
   Future<void> setInputGain({required double gain});
 
+  /// Nothing of your voice goes out while muted, whatever the mode.
+  void setMicMuted({required bool muted});
+
   Future<void> setOutputVolume({required double volume});
 
   Future<void> setPtt({required bool active});
@@ -74,6 +77,9 @@ sealed class AudioEvent with _$AudioEvent {
   /// About twice a second, for the echo readout.
   const factory AudioEvent.echoLevels(EchoReading field0) =
       AudioEvent_EchoLevels;
+
+  /// Your own voice started or stopped going out.
+  const factory AudioEvent.transmitting(bool field0) = AudioEvent_Transmitting;
 }
 
 /// Levels of the last half second, in dB below full scale (-90 is silence).

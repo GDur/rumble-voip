@@ -1,4 +1,4 @@
-//! Notices when push-to-talk is held but the voice does not get through.
+//! Notices when you should be heard but the voice does not get through.
 
 use std::time::{Duration, Instant};
 
@@ -15,7 +15,7 @@ pub(super) const REFERENCE_RMS: f32 = 0.005;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceStatus {
-    /// PTT is held but the microphone path produces no packets at all.
+    /// Voice should go out but the microphone path produces no packets at all.
     NoMicAudio,
     /// Packets are produced but the network queue does not take them.
     NotSent,
@@ -61,12 +61,12 @@ impl VoiceWatchdog {
     pub fn update(
         &mut self,
         now: Instant,
-        ptt: bool,
+        talking: bool,
         produced: usize,
         sent: usize,
         levels: Levels,
     ) -> Option<VoiceStatus> {
-        if !ptt {
+        if !talking {
             *self = Self {
                 await_recovery: self.await_recovery,
                 suppressed_ms: 0,

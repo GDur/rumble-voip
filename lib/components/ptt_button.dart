@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/settings_service.dart';
+import 'package:rumble/src/rust/mumble/config.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
 const Color kBrandGreen = Color(0xFF00FF7F);
@@ -38,6 +39,10 @@ class PushToTalkButton extends StatelessWidget {
                 defaultTargetPlatform == TargetPlatform.linux ||
                 defaultTargetPlatform == TargetPlatform.macOS);
 
+        // Without push-to-talk there is nothing to hold: tapping mutes
+        final mode = service.transmissionMode;
+        final holdToTalk = mode == TransmissionMode.pushToTalk;
+
         String label = compact ? 'PTT' : 'HOLD TO TALK';
         if (isSuppressed) {
           label = compact ? 'SUPPR' : 'SUPPRESSED';
@@ -45,14 +50,23 @@ class PushToTalkButton extends StatelessWidget {
           label = 'MUTED';
         } else if (isTalking) {
           label = 'TALKING...';
+        } else if (mode == TransmissionMode.voiceActivity) {
+          label = compact ? 'AUTO' : 'VOICE ACTIVATED';
+        } else if (mode == TransmissionMode.continuous) {
+          label = compact ? 'ON' : 'ALWAYS SENDING';
         } else if (!compact && isDesktop && settings.pttKey != PttKey.none) {
           label = 'HOLD [${settings.pttKey.name.toUpperCase()}]';
         }
 
         return Listener(
-          onPointerDown: (_) => service.startPushToTalk(),
-          onPointerUp: (_) => service.stopPushToTalk(),
-          onPointerCancel: (_) => service.stopPushToTalk(),
+          onPointerDown: (_) =>
+              holdToTalk ? service.startPushToTalk() : service.toggleMute(),
+          onPointerUp: (_) {
+            if (holdToTalk) service.stopPushToTalk();
+          },
+          onPointerCancel: (_) {
+            if (holdToTalk) service.stopPushToTalk();
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             width: width,

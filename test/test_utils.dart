@@ -22,5 +22,6 @@ Future<void> setupTestDependencies() async {
     playbackHwBufferSize: AudioBufferSize.default_(),
     captureHwBufferSize: AudioBufferSize.default_(),
     echoCancellation: false,
+    transmissionMode: TransmissionMode.pushToTalk,
   ));
 }

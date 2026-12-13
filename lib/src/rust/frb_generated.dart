@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -133892609;
+  int get rustContentHash => -1217537736;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -124,6 +124,11 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiClientRustAudioEngineSetInputGain({
     required RustAudioEngine that,
     required double gain,
+  });
+
+  void crateApiClientRustAudioEngineSetMicMuted({
+    required RustAudioEngine that,
+    required bool muted,
   });
 
   Future<void> crateApiClientRustAudioEngineSetOutputVolume({
@@ -557,6 +562,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiClientRustAudioEngineSetMicMuted({
+    required RustAudioEngine that,
+    required bool muted,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          sse_encode_bool(muted, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineSetMicMutedConstMeta,
+        argValues: [that, muted],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientRustAudioEngineSetMicMutedConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_set_mic_muted",
+        argNames: ["that", "muted"],
+      );
+
+  @override
   Future<void> crateApiClientRustAudioEngineSetOutputVolume({
     required RustAudioEngine that,
     required double volume,
@@ -573,7 +611,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 12,
             port: port_,
           );
         },
@@ -611,7 +649,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 13,
             port: port_,
           );
         },
@@ -651,7 +689,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 14,
             port: port_,
           );
         },
@@ -681,7 +719,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 15,
             port: port_,
           );
         },
@@ -708,7 +746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 16,
             port: port_,
           );
         },
@@ -735,7 +773,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 17,
             port: port_,
           );
         },
@@ -762,7 +800,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 18,
             port: port_,
           );
         },
@@ -789,7 +827,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 19,
             port: port_,
           );
         },
@@ -917,6 +955,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         return AudioEvent_EchoLevels(
           dco_decode_box_autoadd_echo_reading(raw[1]),
         );
+      case 5:
+        return AudioEvent_Transmitting(dco_decode_bool(raw[1]));
       default:
         throw Exception("unreachable");
     }
@@ -1038,17 +1078,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MumbleConfig dco_decode_mumble_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return MumbleConfig(
-      outgoingAudioBitrate: dco_decode_u_32(arr[0]),
-      outgoingAudioMsPerPacket: dco_decode_u_32(arr[1]),
-      incomingJitterBufferMs: dco_decode_u_32(arr[2]),
-      playbackDeviceId: dco_decode_opt_String(arr[3]),
-      playbackHwBufferSize: dco_decode_audio_buffer_size(arr[4]),
-      captureHwBufferSize: dco_decode_audio_buffer_size(arr[5]),
-      captureDeviceId: dco_decode_opt_String(arr[6]),
-      echoCancellation: dco_decode_bool(arr[7]),
+      transmissionMode: dco_decode_transmission_mode(arr[0]),
+      outgoingAudioBitrate: dco_decode_u_32(arr[1]),
+      outgoingAudioMsPerPacket: dco_decode_u_32(arr[2]),
+      incomingJitterBufferMs: dco_decode_u_32(arr[3]),
+      playbackDeviceId: dco_decode_opt_String(arr[4]),
+      playbackHwBufferSize: dco_decode_audio_buffer_size(arr[5]),
+      captureHwBufferSize: dco_decode_audio_buffer_size(arr[6]),
+      captureDeviceId: dco_decode_opt_String(arr[7]),
+      echoCancellation: dco_decode_bool(arr[8]),
     );
   }
 
@@ -1101,6 +1142,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
+  }
+
+  @protected
+  TransmissionMode dco_decode_transmission_mode(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return TransmissionMode.values[raw as int];
   }
 
   @protected
@@ -1246,6 +1293,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 4:
         var var_field0 = sse_decode_box_autoadd_echo_reading(deserializer);
         return AudioEvent_EchoLevels(var_field0);
+      case 5:
+        var var_field0 = sse_decode_bool(deserializer);
+        return AudioEvent_Transmitting(var_field0);
       default:
         throw UnimplementedError('');
     }
@@ -1388,6 +1438,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   MumbleConfig sse_decode_mumble_config(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_transmissionMode = sse_decode_transmission_mode(deserializer);
     var var_outgoingAudioBitrate = sse_decode_u_32(deserializer);
     var var_outgoingAudioMsPerPacket = sse_decode_u_32(deserializer);
     var var_incomingJitterBufferMs = sse_decode_u_32(deserializer);
@@ -1397,6 +1448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_captureDeviceId = sse_decode_opt_String(deserializer);
     var var_echoCancellation = sse_decode_bool(deserializer);
     return MumbleConfig(
+      transmissionMode: var_transmissionMode,
       outgoingAudioBitrate: var_outgoingAudioBitrate,
       outgoingAudioMsPerPacket: var_outgoingAudioMsPerPacket,
       incomingJitterBufferMs: var_incomingJitterBufferMs,
@@ -1490,6 +1542,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     } else {
       return null;
     }
+  }
+
+  @protected
+  TransmissionMode sse_decode_transmission_mode(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return TransmissionMode.values[inner];
   }
 
   @protected
@@ -1652,6 +1711,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case AudioEvent_EchoLevels(field0: final field0):
         sse_encode_i_32(4, serializer);
         sse_encode_box_autoadd_echo_reading(field0, serializer);
+      case AudioEvent_Transmitting(field0: final field0):
+        sse_encode_i_32(5, serializer);
+        sse_encode_bool(field0, serializer);
     }
   }
 
@@ -1792,6 +1854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_mumble_config(MumbleConfig self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_transmission_mode(self.transmissionMode, serializer);
     sse_encode_u_32(self.outgoingAudioBitrate, serializer);
     sse_encode_u_32(self.outgoingAudioMsPerPacket, serializer);
     sse_encode_u_32(self.incomingJitterBufferMs, serializer);
@@ -1869,6 +1932,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     if (self != null) {
       sse_encode_list_prim_u_8_strict(self, serializer);
     }
+  }
+
+  @protected
+  void sse_encode_transmission_mode(
+    TransmissionMode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
   }
 
   @protected
@@ -1966,6 +2038,10 @@ class RustAudioEngineImpl extends RustOpaque implements RustAudioEngine {
 
   Future<void> setInputGain({required double gain}) => RustLib.instance.api
       .crateApiClientRustAudioEngineSetInputGain(that: this, gain: gain);
+
+  /// Nothing of your voice goes out while muted, whatever the mode.
+  void setMicMuted({required bool muted}) => RustLib.instance.api
+      .crateApiClientRustAudioEngineSetMicMuted(that: this, muted: muted);
 
   Future<void> setOutputVolume({required double volume}) => RustLib.instance.api
       .crateApiClientRustAudioEngineSetOutputVolume(that: this, volume: volume);
