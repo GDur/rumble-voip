@@ -13,6 +13,7 @@ import 'package:flutter_widget_from_html_core/flutter_widget_from_html_core.dart
 import 'package:url_launcher/url_launcher.dart';
 import 'package:rumble/src/rust/api/client.dart';
 import 'package:rumble/utils/html_utils.dart';
+import 'package:rumble/utils/initials.dart';
 import 'package:rumble/utils/layout_constants.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
@@ -800,14 +801,11 @@ class _ChannelTreeState extends State<ChannelTree> {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 350),
-                  width: u.avatar != null ? 28 : 10,
-                  height: u.avatar != null ? 28 : 10,
+                  width: 28,
+                  height: 28,
                   decoration: BoxDecoration(
-                    color: u.avatar != null ? Colors.transparent : statusColor,
                     shape: BoxShape.circle,
-                    border: u.avatar != null
-                        ? Border.all(color: statusColor, width: 2)
-                        : null,
+                    border: Border.all(color: statusColor, width: 2),
                     boxShadow: [
                       BoxShadow(
                         color: statusColor.withValues(alpha: 0.4),
@@ -822,6 +820,29 @@ class _ChannelTreeState extends State<ChannelTree> {
                     avatar: u.avatar!,
                     size: 22,
                     statusColor: statusColor,
+                  )
+                else
+                  Container(
+                    key: ValueKey('initials-${u.session}'),
+                    width: 22,
+                    height: 22,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.colorScheme.muted,
+                    ),
+                    child: Text(
+                      initialsOf(u.name),
+                      // The circle does not grow with the system font size
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        fontFamily: 'Outfit',
+                        fontSize: 10,
+                        height: 1,
+                        fontWeight: FontWeight.w700,
+                        color: theme.colorScheme.foreground,
+                      ),
+                    ),
                   ),
               ],
             ),

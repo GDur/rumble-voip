@@ -7,6 +7,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:rumble/overlay/overlay_ipc.dart';
+import 'package:rumble/utils/initials.dart';
 
 const Color _kBrandGreen = Color(0xFF00FF7F);
 // Idle: muted grey-green, so it reads as "not transmitting".
@@ -264,20 +265,17 @@ class _OverlayPttButtonState extends State<_OverlayPttButton> {
   }
 
   Widget _avatar(_OverlayUser u) {
-    final trimmed = u.name.trim();
-    final initial = trimmed.isEmpty
-        ? '?'
-        : String.fromCharCode(trimmed.runes.first).toUpperCase();
     final cached = _avatars[u.session];
     final bytes = (cached != null && cached.key == u.avKey)
         ? cached.bytes
         : null;
     final letter = Center(
       child: Text(
-        initial,
+        initialsOf(u.name),
+        textScaler: TextScaler.noScaling,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 16,
+          fontSize: 13,
           fontWeight: FontWeight.w700,
           decoration: TextDecoration.none,
         ),
