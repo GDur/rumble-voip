@@ -329,6 +329,10 @@ class _ChatViewState extends State<ChatView> {
                               ),
                             );
                           }
+                          final privateColor =
+                              theme.brightness == Brightness.dark
+                              ? const Color(0xFFF2C14E)
+                              : const Color(0xFF8A5A00);
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: Column(
@@ -376,7 +380,9 @@ class _ChatViewState extends State<ChatView> {
                                     vertical: 8,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: msg.isSelf
+                                    color: msg.isPrivate
+                                        ? privateColor.withValues(alpha: 0.1)
+                                        : msg.isSelf
                                         ? theme.colorScheme.primary.withValues(
                                             alpha: 0.1,
                                           )
@@ -385,7 +391,9 @@ class _ChatViewState extends State<ChatView> {
                                           ),
                                     borderRadius: BorderRadius.circular(12),
                                     border: Border.all(
-                                      color: msg.isSelf
+                                      color: msg.isPrivate
+                                          ? privateColor.withValues(alpha: 0.6)
+                                          : msg.isSelf
                                           ? theme.colorScheme.primary
                                                 .withValues(alpha: 0.2)
                                           : theme.colorScheme.border.withValues(
@@ -403,6 +411,40 @@ class _ChatViewState extends State<ChatView> {
                                           crossAxisAlignment: CrossAxisAlignment.start,
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
+                                            if (msg.isPrivate)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 4,
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    Icon(
+                                                      LucideIcons.lock,
+                                                      size: 12,
+                                                      color: privateColor,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Flexible(
+                                                      child: Text(
+                                                        'Private message',
+                                                        style: theme
+                                                            .textTheme
+                                                            .small
+                                                            .copyWith(
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .bold,
+                                                              color:
+                                                                  privateColor,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
                                             HtmlWidget(
                                               msg.content,
                                               enableCaching: true,

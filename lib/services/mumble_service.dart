@@ -438,6 +438,10 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         content: HtmlUtils.sanitizeMumbleHtml(message.message),
         timestamp: DateTime.now(),
         isSelf: message.actor?.session == _selfSession,
+        isPrivate:
+            message.clients.isNotEmpty &&
+            message.channels.isEmpty &&
+            message.trees.isEmpty,
       ),
     );
     if (message.actor?.session != _selfSession) {

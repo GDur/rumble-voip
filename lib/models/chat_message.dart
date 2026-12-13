@@ -6,6 +6,9 @@ class ChatMessage {
   final DateTime timestamp;
   final bool isSelf;
   final bool isSystem;
+
+  /// Sent to people, not to a channel, so the channel did not see it.
+  final bool isPrivate;
   final MumbleUser? sender;
 
   ChatMessage({
@@ -14,6 +17,7 @@ class ChatMessage {
     required this.timestamp,
     required this.isSelf,
     this.isSystem = false,
+    this.isPrivate = false,
     this.sender,
   });
 }
