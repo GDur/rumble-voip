@@ -1250,10 +1250,14 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [_buildAecToggle(service), _buildAecHelp()],
-          ),
+          // A shortcut for testing; everyone has the switch in Settings
+          if (kDebugMode)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [_buildAecToggle(service), _buildAecHelp()],
+            )
+          else
+            const SizedBox.shrink(),
           Row(
             children: [
               _buildMicStatus(service),

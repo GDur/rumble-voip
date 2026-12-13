@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:rumble/components/settings/setting_help.dart';
 
 // The words behind the (i) buttons of the audio settings. Keep them simple and
@@ -62,8 +63,9 @@ const echoCancellationHelp = SettingHelp(
     'Friends say you cut out or sound strange: turn it off.',
     'It only catches what Rumble plays, not other apps.',
     'It starts switched on. Rumble remembers if you turn it off.',
-    'To see how well it works, hold (or right-click) the AEC button while '
-        'connected.',
+    if (kDebugMode)
+      'To see how well it works, hold (or right-click) the AEC button while '
+          'connected.',
   ],
 );
 
