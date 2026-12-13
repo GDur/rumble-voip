@@ -65,6 +65,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   TransmissionMode _transmissionMode = TransmissionMode.pushToTalk;
   // What the engine reports: your voice is going out
   bool _isTransmitting = false;
+  // You asked to be muted or deafened and the server has not answered yet
+  bool _muteAsked = false;
   late SettingsService _settings;
   MumbleServer? _currentServer;
   int? _targetChannelId;
@@ -265,6 +267,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _channels = [];
     _users.clear();
     _talkingUsers.clear();
+    _isTransmitting = false;
+    _muteAsked = false;
     _messages.clear();
     _selfSession = null;
     _targetChannelId = null;
@@ -410,6 +414,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _users.clear();
       _talkingUsers.clear();
       _isTransmitting = false;
+      _muteAsked = false;
       _trackedUserListeners.clear();
       _trackedChannelListeners.clear();
       _audioInitialized = false;
@@ -607,7 +612,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _users[selfFromMap.session] = _mapUser(selfFromMap);
 
     // Nothing of your voice leaves the device while muted, in any mode
-    _rustEngine.setMicMuted(muted: _cannotBeHeard(selfFromMap));
+    _rustEngine.setMicMuted(
+      muted: _muteAsked || _cannotBeHeard(selfFromMap),
+    );
 
     notifyListeners();
 
@@ -772,15 +779,15 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   void toggleMute() {
     if (_dumbleClient == null) return;
     final isCurrentlyMuted = _dumbleClient!.self.selfMute ?? false;
+    _muteAsked = !isCurrentlyMuted;
     _dumbleClient!.self.setSelfMute(mute: !isCurrentlyMuted);
     _syncUsers(); // Immediate local sync for snappy UI
-    // Stop or start sending at once, before the server confirms
-    _rustEngine.setMicMuted(muted: !isCurrentlyMuted);
   }
 
   void toggleDeafen() {
     if (_dumbleClient == null) return;
     final isCurrentlyDeaf = _dumbleClient!.self.selfDeaf ?? false;
+    _muteAsked = !isCurrentlyDeaf;
     _dumbleClient!.self.setSelfDeaf(deaf: !isCurrentlyDeaf);
     _syncUsers(); // Immediate local sync for snappy UI
   }
@@ -942,6 +949,11 @@ class _GenericUserListener with dumble.UserListener {
     }
     if (changes.textureHash && user.texture == null) {
       user.requestUserTexture();
+    }
+    // The server has answered, what it says about you counts from here on
+    if (user.session == service._selfSession &&
+        (changes.selfMute || changes.selfDeaf)) {
+      service._muteAsked = false;
     }
     service._syncUsers();
   }
