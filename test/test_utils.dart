@@ -23,5 +23,6 @@ Future<void> setupTestDependencies() async {
     captureHwBufferSize: AudioBufferSize.default_(),
     echoCancellation: false,
     transmissionMode: TransmissionMode.pushToTalk,
+      voiceMinLevelDb: -60,
   ));
 }

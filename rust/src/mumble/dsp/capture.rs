@@ -19,6 +19,8 @@ pub struct CapturePipeline {
     encoder: OpusEncoder,
     /// Some while speech decides what is sent.
     voice_gate: Option<VoiceGate>,
+    /// How loud the microphone has to be for the gate to open, 0 for any.
+    voice_min_level: f32,
     /// Whether the last packet was one to send.
     sending: bool,
     // Captured PCM with in `input_bitrate`.
@@ -63,7 +65,7 @@ impl CapturePipeline {
             None
         };
 
-        let apm_config = Self::build_apm_config(config.echo_cancellation);
+        let apm_config = Self::build_apm_config(config.echo_cancellation_active());
 
         let apm = AudioProcessing::builder()
             .config(apm_config)
@@ -87,6 +89,7 @@ impl CapturePipeline {
             apm,
             encoder,
             voice_gate: None,
+            voice_min_level: config.voice_min_level(),
             sending: false,
             incoming_pcm_buffer,
             opus_buf,
@@ -176,7 +179,11 @@ impl CapturePipeline {
                 if send_voice {
                     let mut outgoing = processed_frame;
                     send_packet |= match &mut self.voice_gate {
-                        Some(gate) => gate.pass(&mut outgoing),
+                        Some(gate) => {
+                            let energy: f32 = frame_48k.iter().map(|s| s * s).sum();
+                            let level = (energy / INTERNAL_FRAME_SIZE as f32).sqrt();
+                            gate.pass(&mut outgoing, level, self.voice_min_level)
+                        }
                         None => true,
                     };
                     packet_data
@@ -221,6 +228,10 @@ impl CapturePipeline {
             self.voice_gate = enabled.then(VoiceGate::new);
             self.sending = false;
         }
+    }
+
+    pub fn set_voice_min_level(&mut self, level: f32) {
+        self.voice_min_level = level;
     }
 
     /// Whether the last packet was one to send.

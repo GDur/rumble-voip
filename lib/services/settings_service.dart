@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum PttKey { none, control, shift, alt, command, capsLock }
 
+/// The voice activation minimum at which loudness does not matter, in dB.
+const double kVoiceMinLevelOff = -60;
+
 class SettingsService extends ChangeNotifier {
   static const String _kPttKey = 'ptt_key';
   static const String _kPttSuppress = 'ptt_suppress';
@@ -36,6 +39,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kFloatingPttEnabled = 'floating_ptt_enabled';
   static const String _kEchoCancellation = 'echo_cancellation';
   static const String _kTransmissionMode = 'transmission_mode';
+  static const String _kVoiceMinLevel = 'voice_min_level_db';
 
   final SharedPreferences _prefs;
 
@@ -64,6 +68,7 @@ class SettingsService extends ChangeNotifier {
   bool _floatingPttEnabled;
   bool _echoCancellation;
   TransmissionMode _transmissionMode;
+  double _voiceMinLevelDb;
 
   SettingsService(this._prefs)
     : _pttKey = PttKey.values[_prefs.getInt(_kPttKey) ?? 0],
@@ -73,6 +78,8 @@ class SettingsService extends ChangeNotifier {
         (mode) => mode.name == _prefs.getString(_kTransmissionMode),
         orElse: () => TransmissionMode.pushToTalk,
       ),
+      _voiceMinLevelDb =
+          _prefs.getDouble(_kVoiceMinLevel) ?? kVoiceMinLevelOff,
       _themeMode = ThemeMode.values[_prefs.getInt(_kThemeMode) ?? 2],
       _reconnectToLastServer = _prefs.getBool(_kReconnectToLastServer) ?? false,
       _lastServerJson = _prefs.getString(_kLastServerJson),
@@ -137,6 +144,7 @@ class SettingsService extends ChangeNotifier {
   bool get pttSuppress => _pttSuppress;
   bool get echoCancellation => _echoCancellation;
   TransmissionMode get transmissionMode => _transmissionMode;
+  double get voiceMinLevelDb => _voiceMinLevelDb;
   ThemeMode get themeMode => _themeMode;
   Map<String, dynamic>? get customHotkey => _customHotkey;
   bool get reconnectToLastServer => _reconnectToLastServer;
@@ -190,6 +198,12 @@ class SettingsService extends ChangeNotifier {
   Future<void> setTransmissionMode(TransmissionMode mode) async {
     _transmissionMode = mode;
     await _prefs.setString(_kTransmissionMode, mode.name);
+    notifyListeners();
+  }
+
+  Future<void> setVoiceMinLevelDb(double db) async {
+    _voiceMinLevelDb = db;
+    await _prefs.setDouble(_kVoiceMinLevel, db);
     notifyListeners();
   }
 

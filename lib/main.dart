@@ -31,6 +31,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:rumble/components/server_card.dart';
 import 'package:rumble/components/ptt_button.dart';
+import 'package:rumble/components/transmission_picker.dart';
 import 'package:rumble/components/add_server_dialog.dart';
 import 'package:rumble/components/settings/settings_dialog.dart';
 import 'package:rumble/components/permission_banner.dart';
@@ -1250,14 +1251,25 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // A shortcut for testing; everyone has the switch in Settings
-          if (kDebugMode)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [_buildAecToggle(service), _buildAecHelp()],
-            )
-          else
-            const SizedBox.shrink(),
+          // Shrinks on the smallest phones instead of pushing out the buttons
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TransmissionModeButton(service: service),
+                  // A shortcut for testing; everyone has the switch in Settings
+                  if (kDebugMode) ...[
+                    const SizedBox(width: 8),
+                    _buildAecToggle(service),
+                    _buildAecHelp(),
+                  ],
+                ],
+              ),
+            ),
+          ),
           Row(
             children: [
               _buildMicStatus(service),
@@ -1272,14 +1284,18 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildAecToggle(MumbleService service) {
     final theme = ShadTheme.of(context);
-    final isEnabled = service.echoCancellationEnabled;
+    final isEnabled = service.echoCancellationActive;
+    final isForced = service.echoCancellationForced;
 
     return RumbleTooltip(
       message:
-          'Echo Cancellation: ${isEnabled ? 'ON' : 'OFF'} (hold for numbers)',
+          'Echo Cancellation: ${isEnabled ? 'ON' : 'OFF'}'
+          '${isForced ? ' in this mode' : ''} (hold for numbers)',
       child: GestureDetector(
         key: const ValueKey('aec-toggle'),
-        onTap: () => service.setEchoCancellation(!isEnabled),
+        onTap: isForced
+            ? null
+            : () => service.setEchoCancellation(!isEnabled),
         onLongPress: service.echoReadout.toggle,
         onSecondaryTap: service.echoReadout.toggle,
         child: AnimatedContainer(

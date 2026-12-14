@@ -59,7 +59,9 @@ const echoCancellationHelp = SettingHelp(
   'it before it is sent back.',
   [
     'Friends hear themselves, or you use a speaker: leave it on.',
-    'You use headphones: you can turn it off, there is hardly any echo.',
+    'You use headphones: with push to talk you can turn it off, there is '
+        'hardly any echo.',
+    'Voice activated and Always send keep it on.',
     'Friends say you cut out or sound strange: turn it off.',
     'It only catches what Rumble plays, not other apps.',
     'It starts switched on. Rumble remembers if you turn it off.',
@@ -137,7 +139,9 @@ const transmissionModeHelp = SettingHelp(
     'Voice activated: whenever someone near your microphone speaks. It cannot '
         'tell your voice from another one in the room.',
     'Always send: all the time, also when you are silent.',
+    'Voice activated: with a minimum level, quieter voices in the room are '
+        'left out.',
+    'Change it quickly with the button next to the talk button.',
     'Muting yourself stops it in every mode.',
-    'Using a speaker: keep echo cancellation on.',
   ],
 );

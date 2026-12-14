@@ -1225,6 +1225,7 @@ impl SseDecode for crate::mumble::config::MumbleConfig {
             <crate::mumble::hardware::audio::AudioBufferSize>::sse_decode(deserializer);
         let mut var_captureDeviceId = <Option<String>>::sse_decode(deserializer);
         let mut var_echoCancellation = <bool>::sse_decode(deserializer);
+        let mut var_voiceMinLevelDb = <f32>::sse_decode(deserializer);
         return crate::mumble::config::MumbleConfig {
             transmission_mode: var_transmissionMode,
             outgoing_audio_bitrate: var_outgoingAudioBitrate,
@@ -1235,6 +1236,7 @@ impl SseDecode for crate::mumble::config::MumbleConfig {
             capture_hw_buffer_size: var_captureHwBufferSize,
             capture_device_id: var_captureDeviceId,
             echo_cancellation: var_echoCancellation,
+            voice_min_level_db: var_voiceMinLevelDb,
         };
     }
 }
@@ -1665,6 +1667,7 @@ impl flutter_rust_bridge::IntoDart for crate::mumble::config::MumbleConfig {
             self.capture_hw_buffer_size.into_into_dart().into_dart(),
             self.capture_device_id.into_into_dart().into_dart(),
             self.echo_cancellation.into_into_dart().into_dart(),
+            self.voice_min_level_db.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -1939,6 +1942,7 @@ impl SseEncode for crate::mumble::config::MumbleConfig {
         );
         <Option<String>>::sse_encode(self.capture_device_id, serializer);
         <bool>::sse_encode(self.echo_cancellation, serializer);
+        <f32>::sse_encode(self.voice_min_level_db, serializer);
     }
 }
 

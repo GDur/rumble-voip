@@ -95,7 +95,7 @@ pub fn spawn_encode_thread(
         let initial_config = config_arc.lock().unwrap().clone();
         let mut pipeline = CapturePipeline::new(input_rate, &initial_config);
         let mut was_sending = false;
-        let mut last_aec = initial_config.echo_cancellation;
+        let mut last_aec = initial_config.echo_cancellation_active();
 
         let mut watchdog = VoiceWatchdog::default();
         let mut meter = EchoMeter::default();
@@ -113,7 +113,7 @@ pub fn spawn_encode_thread(
             if generation != seen_generation {
                 seen_generation = generation;
                 let config = config_arc.lock().unwrap().clone();
-                last_aec = config.echo_cancellation;
+                last_aec = config.echo_cancellation_active();
                 pipeline = CapturePipeline::new(input_rate, &config);
                 while aec_rx.try_recv().is_ok() {}
                 watchdog.restarted();
@@ -126,7 +126,7 @@ pub fn spawn_encode_thread(
             }
 
             // Sync AEC configuration
-            let current_aec = config_arc.lock().unwrap().echo_cancellation;
+            let current_aec = config_arc.lock().unwrap().echo_cancellation_active();
             if current_aec != last_aec {
                 pipeline.set_echo_cancellation(current_aec);
                 last_aec = current_aec;
@@ -139,7 +139,11 @@ pub fn spawn_encode_thread(
                 pipeline.push_pcm(&samples);
             }
 
-            let mode = config_arc.lock().unwrap().transmission_mode;
+            let (mode, min_level) = {
+                let config = config_arc.lock().unwrap();
+                (config.transmission_mode, config.voice_min_level())
+            };
+            pipeline.set_voice_min_level(min_level);
             pipeline.set_voice_activation(mode == TransmissionMode::VoiceActivity);
             let wanted = match mode {
                 TransmissionMode::PushToTalk => ptt_active.load(Ordering::Relaxed),
@@ -165,7 +169,7 @@ pub fn spawn_encode_thread(
                     pipeline = CapturePipeline::new(input_rate, &config);
                     let _ = event_sink.add(AudioEvent::VoiceProblem(
                         "crashed".to_string(),
-                        format!("aec={} panic={reason}", config.echo_cancellation),
+                        format!("aec={} panic={reason}", config.echo_cancellation_active()),
                     ));
                     continue;
                 }

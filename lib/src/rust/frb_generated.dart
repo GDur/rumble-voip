@@ -1078,8 +1078,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   MumbleConfig dco_decode_mumble_config(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return MumbleConfig(
       transmissionMode: dco_decode_transmission_mode(arr[0]),
       outgoingAudioBitrate: dco_decode_u_32(arr[1]),
@@ -1090,6 +1090,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       captureHwBufferSize: dco_decode_audio_buffer_size(arr[6]),
       captureDeviceId: dco_decode_opt_String(arr[7]),
       echoCancellation: dco_decode_bool(arr[8]),
+      voiceMinLevelDb: dco_decode_f_32(arr[9]),
     );
   }
 
@@ -1447,6 +1448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_captureHwBufferSize = sse_decode_audio_buffer_size(deserializer);
     var var_captureDeviceId = sse_decode_opt_String(deserializer);
     var var_echoCancellation = sse_decode_bool(deserializer);
+    var var_voiceMinLevelDb = sse_decode_f_32(deserializer);
     return MumbleConfig(
       transmissionMode: var_transmissionMode,
       outgoingAudioBitrate: var_outgoingAudioBitrate,
@@ -1457,6 +1459,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       captureHwBufferSize: var_captureHwBufferSize,
       captureDeviceId: var_captureDeviceId,
       echoCancellation: var_echoCancellation,
+      voiceMinLevelDb: var_voiceMinLevelDb,
     );
   }
 
@@ -1863,6 +1866,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_audio_buffer_size(self.captureHwBufferSize, serializer);
     sse_encode_opt_String(self.captureDeviceId, serializer);
     sse_encode_bool(self.echoCancellation, serializer);
+    sse_encode_f_32(self.voiceMinLevelDb, serializer);
   }
 
   @protected

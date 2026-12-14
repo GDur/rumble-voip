@@ -41,6 +41,30 @@ pub struct MumbleConfig {
 
     /// Enable Acoustic Echo Cancellation (AEC)
     pub echo_cancellation: bool,
+
+    /// With voice activation, how loud the microphone has to be for speech to
+    /// be sent, in dB below full scale. At the floor, loudness does not matter.
+    pub voice_min_level_db: f32,
+}
+
+/// From this level down the minimum for voice activation is off.
+const VOICE_LEVEL_FLOOR_DB: f32 = -60.0;
+
+impl MumbleConfig {
+    /// Where the microphone opens by itself, the echo canceller always runs:
+    /// nobody is there to keep the speakers out of it.
+    pub(crate) fn echo_cancellation_active(&self) -> bool {
+        self.echo_cancellation || self.transmission_mode != TransmissionMode::PushToTalk
+    }
+
+    /// The minimum level as a sample value, 0 while it is off.
+    pub(crate) fn voice_min_level(&self) -> f32 {
+        if self.voice_min_level_db <= VOICE_LEVEL_FLOOR_DB {
+            0.0
+        } else {
+            10f32.powf(self.voice_min_level_db / 20.0)
+        }
+    }
 }
 
 impl Default for MumbleConfig {
@@ -55,6 +79,7 @@ impl Default for MumbleConfig {
             capture_device_id: None,
             playback_device_id: None,
             echo_cancellation: false,
+            voice_min_level_db: VOICE_LEVEL_FLOOR_DB,
         }
     }
 }

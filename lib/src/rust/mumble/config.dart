@@ -35,6 +35,10 @@ class MumbleConfig {
   /// Enable Acoustic Echo Cancellation (AEC)
   final bool echoCancellation;
 
+  /// With voice activation, how loud the microphone has to be for speech to
+  /// be sent, in dB below full scale. At the floor, loudness does not matter.
+  final double voiceMinLevelDb;
+
   const MumbleConfig({
     required this.transmissionMode,
     required this.outgoingAudioBitrate,
@@ -45,6 +49,7 @@ class MumbleConfig {
     required this.captureHwBufferSize,
     this.captureDeviceId,
     required this.echoCancellation,
+    required this.voiceMinLevelDb,
   });
 
   @override
@@ -57,7 +62,8 @@ class MumbleConfig {
       playbackHwBufferSize.hashCode ^
       captureHwBufferSize.hashCode ^
       captureDeviceId.hashCode ^
-      echoCancellation.hashCode;
+      echoCancellation.hashCode ^
+      voiceMinLevelDb.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -72,7 +78,8 @@ class MumbleConfig {
           playbackHwBufferSize == other.playbackHwBufferSize &&
           captureHwBufferSize == other.captureHwBufferSize &&
           captureDeviceId == other.captureDeviceId &&
-          echoCancellation == other.echoCancellation;
+          echoCancellation == other.echoCancellation &&
+          voiceMinLevelDb == other.voiceMinLevelDb;
 }
 
 /// When the microphone is sent.

@@ -63,6 +63,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   int _unreadMessagesCount = 0;
   bool _isLocalPttActive = false;
   TransmissionMode _transmissionMode = TransmissionMode.pushToTalk;
+  double _voiceMinLevelDb = kVoiceMinLevelOff;
   // What the engine reports: your voice is going out
   bool _isTransmitting = false;
   // You asked to be muted or deafened and the server has not answered yet
@@ -144,7 +145,15 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   bool get hasMicPermission => true; // For now
   String? get pttErrorMessage => _pttErrorMessage;
+  /// The saved choice, which only push to talk follows.
   bool get echoCancellationEnabled => _echoCancellationEnabled;
+
+  /// Where the microphone opens by itself, the echo canceller stays on.
+  bool get echoCancellationForced =>
+      _transmissionMode != TransmissionMode.pushToTalk;
+  bool get echoCancellationActive =>
+      echoCancellationForced || _echoCancellationEnabled;
+  double get voiceMinLevelDb => _voiceMinLevelDb;
 
   Stream<double> get volumeStream => const Stream.empty();
 
@@ -184,6 +193,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _settings = settings;
     _echoCancellationEnabled = settings.echoCancellation;
     _transmissionMode = settings.transmissionMode;
+    _voiceMinLevelDb = settings.voiceMinLevelDb;
 
     // Wire up Rust audio engine events
     _audioEventSubscription = _rustEngine.getEventStream().listen((event) {
@@ -769,6 +779,12 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     await updateAudioSettings();
   }
 
+  Future<void> setVoiceMinLevelDb(double db) async {
+    _voiceMinLevelDb = db;
+    _settings.setVoiceMinLevelDb(db);
+    await updateAudioSettings();
+  }
+
   void setEchoCancellation(bool enabled) {
     _echoCancellationEnabled = enabled;
     _settings.setEchoCancellation(enabled);
@@ -867,6 +883,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           playbackDeviceId ?? playbackDevice ?? _settings.playbackDeviceId,
       echoCancellation: _echoCancellationEnabled,
       transmissionMode: _transmissionMode,
+      voiceMinLevelDb: _voiceMinLevelDb,
     );
     await _rustEngine.setConfig(config: bridgeConfig);
 

@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
 import 'package:rumble/components/settings/audio_help.dart';
 import 'package:rumble/components/settings/setting_help.dart';
+import 'package:rumble/components/transmission_picker.dart';
 
 // Component: audio-input-tab
 class AudioInputTab extends StatelessWidget {
@@ -23,12 +24,6 @@ class AudioInputTab extends StatelessWidget {
     required this.onUpdate,
     this.showTitle = true,
   });
-
-  static String _modeName(TransmissionMode mode) => switch (mode) {
-    TransmissionMode.pushToTalk => 'Push to talk',
-    TransmissionMode.voiceActivity => 'Voice activated',
-    TransmissionMode.continuous => 'Always send',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -191,24 +186,49 @@ class AudioInputTab extends StatelessWidget {
               onUpdate(() {});
             },
             selectedOptionBuilder: (context, mode) =>
-                Text(_modeName(mode)),
+                Text(transmissionModeName(mode)),
             options: [
               for (final mode in TransmissionMode.values)
-                ShadOption(value: mode, child: Text(_modeName(mode))),
+                ShadOption(
+                  value: mode,
+                  child: Text(transmissionModeName(mode)),
+                ),
             ],
+          ),
+          ListenableBuilder(
+            listenable: mumbleService,
+            builder: (context, _) =>
+                mumbleService.transmissionMode ==
+                    TransmissionMode.voiceActivity
+                ? Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: VoiceLevelControl(service: mumbleService),
+                  )
+                : const SizedBox.shrink(),
           ),
           const SizedBox(height: 16),
           // The same switch as the AEC button on the main screen
           ListenableBuilder(
             listenable: mumbleService,
-            builder: (context, _) => SettingLabel(
-              title: 'Echo cancellation',
-              help: echoCancellationHelp,
-              trailing: ShadSwitch(
-                key: const ValueKey('echo-cancellation-switch'),
-                value: mumbleService.echoCancellationEnabled,
-                onChanged: mumbleService.setEchoCancellation,
-              ),
+            builder: (context, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SettingLabel(
+                  title: 'Echo cancellation',
+                  help: echoCancellationHelp,
+                  trailing: ShadSwitch(
+                    key: const ValueKey('echo-cancellation-switch'),
+                    value: mumbleService.echoCancellationActive,
+                    enabled: !mumbleService.echoCancellationForced,
+                    onChanged: mumbleService.setEchoCancellation,
+                  ),
+                ),
+                if (mumbleService.echoCancellationForced)
+                  Text(
+                    'Always on while the microphone opens by itself.',
+                    style: theme.textTheme.muted,
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
