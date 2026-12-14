@@ -860,8 +860,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
             ) // 48 samples per ms @ 48kHz
           : const AudioBufferSize.default_(),
       captureHwBufferSize: const AudioBufferSize.default_(),
-      captureDeviceId: captureDeviceId ?? captureDevice,
-      playbackDeviceId: playbackDeviceId ?? playbackDevice,
+      // Not every change names the devices; the engine must keep the chosen ones
+      captureDeviceId:
+          captureDeviceId ?? captureDevice ?? _settings.captureDeviceId,
+      playbackDeviceId:
+          playbackDeviceId ?? playbackDevice ?? _settings.playbackDeviceId,
       echoCancellation: _echoCancellationEnabled,
       transmissionMode: _transmissionMode,
     );
