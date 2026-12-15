@@ -135,46 +135,81 @@ class AudioInputTab extends StatelessWidget {
               const SizedBox(height: 16),
               const SettingLabel(title: 'Microphone Test', help: micTestHelp),
               const SizedBox(height: 4),
-              RumbleTooltip(
-                message: 'Visual microphone level feedback',
-                child: ValueListenableBuilder<double>(
-                  valueListenable: mumbleService.volumeNotifier,
-                  builder: (context, volume, child) {
-                    final displayVolume = (volume * volumeMultiplier).clamp(
-                      0.0,
-                      1.0,
-                    );
-                    return Container(
-                      height: 24,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Stack(
-                        children: [
-                          FractionallySizedBox(
-                            alignment: Alignment.centerLeft,
-                            widthFactor: displayVolume,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Colors.greenAccent, Colors.green],
+              ListenableBuilder(
+                listenable: mumbleService,
+                builder: (context, _) {
+                  final available = mumbleService.micLevelAvailable;
+                  final silenced = mumbleService.micSilenced;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RumbleTooltip(
+                        message: 'Visual microphone level feedback',
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: mumbleService.volumeNotifier,
+                          builder: (context, volume, child) {
+                            final displayVolume = available
+                                ? (volume * volumeMultiplier).clamp(0.0, 1.0)
+                                : 0.0;
+                            // Grey where nothing of it reaches the server
+                            final colors = silenced
+                                ? [
+                                    theme.colorScheme.mutedForeground,
+                                    theme.colorScheme.mutedForeground,
+                                  ]
+                                : const [Colors.greenAccent, Colors.green];
+                            return Opacity(
+                              key: const ValueKey('mic-test-level'),
+                              opacity: available ? 1 : 0.4,
+                              child: Container(
+                                height: 24,
+                                width: double.infinity,
+                                decoration: BoxDecoration(
+                                  color: available
+                                      ? Colors.black.withValues(alpha: 0.1)
+                                      : theme.colorScheme.mutedForeground
+                                            .withValues(alpha: 0.3),
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                                borderRadius: BorderRadius.circular(12),
+                                child: Stack(
+                                  children: [
+                                    FractionallySizedBox(
+                                      alignment: Alignment.centerLeft,
+                                      widthFactor: displayVolume,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: colors,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-                        ],
+                            );
+                          },
+                        ),
                       ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Speak into your mic to see the level.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
+                      const SizedBox(height: 8),
+                      Text(
+                        !available
+                            ? 'Connect to a server to test your microphone.'
+                            : silenced
+                            ? 'Muted: the level is shown, nothing is sent.'
+                            : 'Speak into your mic to see the level.',
+                        key: const ValueKey('mic-test-caption'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),

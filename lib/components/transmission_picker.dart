@@ -279,12 +279,17 @@ class _VoiceLevelControlState extends State<VoiceLevelControl> {
                         children: [
                           FractionallySizedBox(
                             key: const ValueKey('voice-level'),
-                            widthFactor: voiceLevelPosition(
-                              service.volumeNotifier.value,
-                            ),
+                            widthFactor: service.micLevelAvailable
+                                ? voiceLevelPosition(
+                                    service.volumeNotifier.value,
+                                  )
+                                : 0,
                             heightFactor: 1,
                             child: ColoredBox(
-                              color: service.isTalking
+                              // Grey where nothing of it reaches the server
+                              color: service.micSilenced
+                                  ? theme.colorScheme.mutedForeground
+                                  : service.isTalking
                                   ? Colors.blueAccent
                                   : Colors.green,
                             ),
@@ -319,11 +324,14 @@ class _VoiceLevelControlState extends State<VoiceLevelControl> {
         ListenableBuilder(
           listenable: service,
           builder: (context, _) => Text(
-            service.isMuted
+            !service.micLevelAvailable
+                ? 'Connect to a server to see your level.'
+                : service.micSilenced
                 ? 'Muted: nothing is sent.'
                 : service.isTalking
                 ? 'Sending'
                 : 'Not sending',
+            key: const ValueKey('voice-level-status'),
             style: theme.textTheme.small,
           ),
         ),

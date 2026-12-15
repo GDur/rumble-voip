@@ -898,6 +898,14 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   bool get isMuted => _dumbleClient?.self.selfMute ?? false;
   bool get isPushMuted => _pushMuted;
+
+  /// Muted for good or held silent: the level is still measured, but nothing
+  /// of it goes to the server.
+  bool get micSilenced => isMuted || isPushMuted;
+
+  /// The engine opens the microphone together with the voice connection, so
+  /// there is no level to show before you have connected.
+  bool get micLevelAvailable => isConnected;
   bool get isDeafened => _dumbleClient?.self.selfDeaf ?? false;
 
   void setComment(String comment) {

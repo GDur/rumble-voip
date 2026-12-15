@@ -24,6 +24,16 @@ class _ConnectedMumble extends MumbleService {
 
   @override
   bool get isConnected => true;
+
+  bool _silenced = false;
+
+  @override
+  bool get isPushMuted => _silenced;
+
+  void silence(bool value) {
+    _silenced = value;
+    notifyListeners();
+  }
 }
 
 class _NoCertificates extends CertificateService {
@@ -36,7 +46,7 @@ void main() {
 
   late MockRustAudioEngine engine;
   late SettingsService settings;
-  late MumbleService mumble;
+  late _ConnectedMumble mumble;
 
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -160,6 +170,43 @@ void main() {
       },
     );
   }
+
+  testWidgets('the level is grey where nothing of it is sent', (tester) async {
+    await pumpHome(tester, const Size(360, 780));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mode-voiceActivity')));
+    await tester.pumpAndSettle();
+
+    Color fill() =>
+        (tester
+                    .widget<FractionallySizedBox>(
+                      find.byKey(const ValueKey('voice-level')),
+                    )
+                    .child!
+                as ColoredBox)
+            .color;
+    String status() => tester
+        .widget<Text>(find.byKey(const ValueKey('voice-level-status')))
+        .data!;
+
+    mumble.volumeNotifier.value = 0.1;
+    await tester.pump();
+    expect(fill(), Colors.green);
+    expect(status(), 'Not sending');
+
+    // Still measured, but it goes nowhere
+    final level = meter(tester);
+    mumble.silence(true);
+    await tester.pump();
+    expect(fill(), isNot(anyOf(Colors.green, Colors.blueAccent)));
+    expect(meter(tester), level);
+    expect(status(), 'Muted: nothing is sent.');
+
+    mumble.silence(false);
+    await tester.pump();
+    expect(fill(), Colors.green);
+  });
 
   testWidgets('echo cancellation is locked on where the mic opens by itself', (
     tester,

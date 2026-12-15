@@ -157,9 +157,24 @@ void main() {
       final gapAboveGroup =
           tester.getTopLeft(find.text('Sending')).dy -
           tester
-              .getBottomLeft(find.text('Speak into your mic to see the level.'))
+              .getBottomLeft(find.byKey(const ValueKey('mic-test-caption')))
               .dy;
       expect(gapAboveGroup, greaterThanOrEqualTo(32));
+
+      // Before you are connected there is no level: the bar is greyed out and
+      // says why
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('mic-test-caption')))
+            .data,
+        'Connect to a server to test your microphone.',
+      );
+      expect(
+        tester
+            .widget<Opacity>(find.byKey(const ValueKey('mic-test-level')))
+            .opacity,
+        lessThan(1),
+      );
 
       // Back returns to the list
       await tester.tap(pageBack);
