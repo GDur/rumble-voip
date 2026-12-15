@@ -6,6 +6,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
 import 'package:rumble/components/settings/audio_help.dart';
 import 'package:rumble/components/settings/setting_help.dart';
+import 'package:rumble/components/settings/settings_section.dart';
 
 // Component: audio-output-tab
 class AudioOutputTab extends StatelessWidget {
@@ -34,113 +35,131 @@ class AudioOutputTab extends StatelessWidget {
           if (showTitle) ...[
             Text(
               'Audio Output',
-              style: theme.textTheme.large.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: theme.textTheme.h3.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
           ],
-          const SettingLabel(title: 'Output Device', help: outputDeviceHelp),
-          const SizedBox(height: 4),
-          ListenableBuilder(
-            listenable: mumbleService,
-            builder: (context, _) {
-              final devices = mumbleService.outputDevices;
-              final playbackDeviceId = settings.playbackDeviceId;
-              final hasCurrent =
-                  playbackDeviceId == null ||
-                  devices.any((d) => d.id == playbackDeviceId);
-
-              return ShadSelect<String?>(
-                placeholder: const Text('Default Output'),
-                initialValue: playbackDeviceId,
-                onChanged: (value) async {
-                  settings.setPlaybackDeviceId(value);
-                  await mumbleService.updateAudioSettings(
-                    playbackDeviceId: value,
-                  );
-                  onUpdate(() {});
-                },
-                options: [
-                  const ShadOption<String?>(
-                    value: null,
-                    child: Text('Default Output'),
-                  ),
-                  if (!hasCurrent)
-                    ShadOption<String?>(
-                      value: playbackDeviceId,
-                      child: const Text('Current Device'),
-                    ),
-                  ...devices.map(
-                    (d) =>
-                        ShadOption<String?>(value: d.id, child: Text(d.name)),
-                  ),
-                ],
-                selectedOptionBuilder: (context, value) {
-                  if (value == null) return const Text('Default Output');
-                  final device = devices.cast<AudioDevice?>().firstWhere(
-                    (d) => d?.id == value,
-                    orElse: () => null,
-                  );
-                  return Text(device?.name ?? 'Unknown Device');
-                },
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          const SettingLabel(title: 'Output Volume', help: outputVolumeHelp),
-          const SizedBox(height: 4),
-          Row(
+          SettingsSection(
+            first: true,
+            title: 'Speaker',
             children: [
-              Expanded(
-                child: RumbleTooltip(
-                  message: 'Adjust the volume of other users',
-                  child: Padding(
-                    // The knob sticks out by its radius at both ends
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: SizedBox(
-                      height: 48,
-                      child: ShadSlider(
-                        initialValue: settings.outputVolume,
-                        min: 0.0,
-                        max: 1.5,
-                        thumbRadius: 10,
-                        onChanged: (v) {
-                          settings.setOutputVolume(v);
-                          mumbleService.updateAudioSettings(outputVolume: v);
-                          onUpdate(() {});
-                        },
+              const SettingLabel(
+                title: 'Output Device',
+                help: outputDeviceHelp,
+              ),
+              const SizedBox(height: 4),
+              ListenableBuilder(
+                listenable: mumbleService,
+                builder: (context, _) {
+                  final devices = mumbleService.outputDevices;
+                  final playbackDeviceId = settings.playbackDeviceId;
+                  final hasCurrent =
+                      playbackDeviceId == null ||
+                      devices.any((d) => d.id == playbackDeviceId);
+
+                  return ShadSelect<String?>(
+                    placeholder: const Text('Default Output'),
+                    initialValue: playbackDeviceId,
+                    onChanged: (value) async {
+                      settings.setPlaybackDeviceId(value);
+                      await mumbleService.updateAudioSettings(
+                        playbackDeviceId: value,
+                      );
+                      onUpdate(() {});
+                    },
+                    options: [
+                      const ShadOption<String?>(
+                        value: null,
+                        child: Text('Default Output'),
+                      ),
+                      if (!hasCurrent)
+                        ShadOption<String?>(
+                          value: playbackDeviceId,
+                          child: const Text('Current Device'),
+                        ),
+                      ...devices.map(
+                        (d) => ShadOption<String?>(
+                          value: d.id,
+                          child: Text(d.name),
+                        ),
+                      ),
+                    ],
+                    selectedOptionBuilder: (context, value) {
+                      if (value == null) return const Text('Default Output');
+                      final device = devices.cast<AudioDevice?>().firstWhere(
+                        (d) => d?.id == value,
+                        orElse: () => null,
+                      );
+                      return Text(device?.name ?? 'Unknown Device');
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              const SettingLabel(
+                title: 'Output Volume',
+                help: outputVolumeHelp,
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: RumbleTooltip(
+                      message: 'Adjust the volume of other users',
+                      child: Padding(
+                        // The knob sticks out by its radius at both ends
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: SizedBox(
+                          height: 48,
+                          child: ShadSlider(
+                            initialValue: settings.outputVolume,
+                            min: 0.0,
+                            max: 1.5,
+                            thumbRadius: 10,
+                            onChanged: (v) {
+                              settings.setOutputVolume(v);
+                              mumbleService.updateAudioSettings(
+                                outputVolume: v,
+                              );
+                              onUpdate(() {});
+                            },
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      '${(settings.outputVolume * 100).round()}%',
+                      style: theme.textTheme.muted,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  '${(settings.outputVolume * 100).round()}%',
-                  style: theme.textTheme.muted,
+            ],
+          ),
+          SettingsSection(
+            title: 'On screen',
+            children: [
+              SettingLabel(
+                title: 'Show volume indicator',
+                help: volumeIndicatorHelp,
+                trailing: RumbleTooltip(
+                  message: 'Show your volume level next to the mic icon',
+                  child: ShadSwitch(
+                    value: settings.showVolumeIndicator,
+                    onChanged: (v) {
+                      settings.setShowVolumeIndicator(v);
+                      onUpdate(() {});
+                    },
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-          SettingLabel(
-            title: 'Show volume indicator',
-            help: volumeIndicatorHelp,
-            trailing: RumbleTooltip(
-              message: 'Show your volume level next to the mic icon',
-              child: ShadSwitch(
-                value: settings.showVolumeIndicator,
-                onChanged: (v) {
-                  settings.setShowVolumeIndicator(v);
-                  onUpdate(() {});
-                },
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           AdvancedSection(
             children: [
               const SettingLabel(

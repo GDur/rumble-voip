@@ -26,9 +26,9 @@ const _pages = [
 // The test font is much wider than the real ones, which would report overflows
 // no phone has.
 Future<void> _loadFonts() async {
-  final manifest = json.decode(
-    await rootBundle.loadString('FontManifest.json'),
-  ) as List<dynamic>;
+  final manifest =
+      json.decode(await rootBundle.loadString('FontManifest.json'))
+          as List<dynamic>;
   for (final font in manifest.cast<Map<String, dynamic>>()) {
     final loader = FontLoader(font['family'] as String);
     for (final file in (font['fonts'] as List).cast<Map<String, dynamic>>()) {
@@ -51,14 +51,18 @@ void main() {
     ) async {
       final engine = MockRustAudioEngine();
       final devices = MockDeviceLister();
-      when(() => engine.getEventStream())
-          .thenAnswer((_) => const Stream.empty());
-      when(() => engine.setConfig(config: any(named: 'config')))
-          .thenAnswer((_) async {});
-      when(() => engine.setInputGain(gain: any(named: 'gain')))
-          .thenAnswer((_) async {});
-      when(() => engine.setOutputVolume(volume: any(named: 'volume')))
-          .thenAnswer((_) async {});
+      when(
+        () => engine.getEventStream(),
+      ).thenAnswer((_) => const Stream.empty());
+      when(
+        () => engine.setConfig(config: any(named: 'config')),
+      ).thenAnswer((_) async {});
+      when(
+        () => engine.setInputGain(gain: any(named: 'gain')),
+      ).thenAnswer((_) async {});
+      when(
+        () => engine.setOutputVolume(volume: any(named: 'volume')),
+      ).thenAnswer((_) async {});
       when(() => devices.listInputDevices()).thenAnswer((_) async => []);
       when(() => devices.listOutputDevices()).thenAnswer((_) async => []);
 
@@ -81,8 +85,11 @@ void main() {
             ChangeNotifierProvider.value(value: servers),
             ChangeNotifierProvider.value(value: settings),
             ChangeNotifierProvider(create: (_) => CertificateService()),
-            ChangeNotifierProxyProvider2<MumbleService, SettingsService,
-                HotkeyService>(
+            ChangeNotifierProxyProvider2<
+              MumbleService,
+              SettingsService,
+              HotkeyService
+            >(
               create: (context) => HotkeyService(
                 Provider.of<MumbleService>(context, listen: false),
                 Provider.of<SettingsService>(context, listen: false),
@@ -139,6 +146,20 @@ void main() {
       expect(find.text('Input Gain'), findsOneWidget);
       expect(find.text('Audio Input'), findsOneWidget);
       expect(row('audioInput'), findsNothing);
+
+      // Groups have a heading that stands out from a setting's name, with room
+      // above it instead of a line
+      double fontSize(String text) =>
+          tester.widget<Text>(find.text(text)).style!.fontSize ?? 14;
+      expect(find.text('Microphone'), findsOneWidget);
+      expect(find.text('Sending'), findsOneWidget);
+      expect(fontSize('Sending'), greaterThan(fontSize('Transmission')));
+      final gapAboveGroup =
+          tester.getTopLeft(find.text('Sending')).dy -
+          tester
+              .getBottomLeft(find.text('Speak into your mic to see the level.'))
+              .dy;
+      expect(gapAboveGroup, greaterThanOrEqualTo(32));
 
       // Back returns to the list
       await tester.tap(pageBack);

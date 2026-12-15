@@ -7,6 +7,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
 import 'package:rumble/components/settings/audio_help.dart';
 import 'package:rumble/components/settings/setting_help.dart';
+import 'package:rumble/components/settings/settings_section.dart';
 import 'package:rumble/components/transmission_picker.dart';
 
 // Component: audio-input-tab
@@ -37,201 +38,211 @@ class AudioInputTab extends StatelessWidget {
           if (showTitle) ...[
             Text(
               'Audio Input',
-              style: theme.textTheme.large.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: theme.textTheme.h3.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
           ],
-          const SettingLabel(title: 'Input Device', help: inputDeviceHelp),
-          const SizedBox(height: 4),
-          ListenableBuilder(
-            listenable: mumbleService,
-            builder: (context, _) {
-              final devices = mumbleService.inputDevices;
-              final captureDeviceId = settings.captureDeviceId;
-              final hasCurrent =
-                  captureDeviceId == null ||
-                  devices.any((d) => d.id == captureDeviceId);
-
-              return ShadSelect<String?>(
-                placeholder: const Text('Default Device'),
-                initialValue: captureDeviceId,
-                onChanged: (value) async {
-                  settings.setCaptureDeviceId(value);
-                  await mumbleService.updateAudioSettings(
-                    captureDeviceId: value,
-                  );
-                },
-                options: [
-                  const ShadOption<String?>(
-                    value: null,
-                    child: Text('Default Input'),
-                  ),
-                  if (!hasCurrent)
-                    ShadOption<String?>(
-                      value: captureDeviceId,
-                      child: const Text('Unknown Device'),
-                    ),
-                  ...devices.map(
-                    (d) =>
-                        ShadOption<String?>(value: d.id, child: Text(d.name)),
-                  ),
-                ],
-                selectedOptionBuilder: (context, value) {
-                  if (value == null) return const Text('Default Input');
-                  final device = devices.cast<AudioDevice?>().firstWhere(
-                    (d) => d?.id == value,
-                    orElse: () => null,
-                  );
-                  return Text(device?.name ?? 'Unknown Device');
-                },
-              );
-            },
-          ),
-          const SizedBox(height: 16),
-          const SettingLabel(title: 'Input Gain', help: inputGainHelp),
-          const SizedBox(height: 4),
-          Row(
+          SettingsSection(
+            first: true,
+            title: 'Microphone',
             children: [
-              Expanded(
-                child: RumbleTooltip(
-                  message: 'Adjust the gain of your microphone',
-                  child: Padding(
-                    // The knob sticks out by its radius at both ends
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: SizedBox(
-                      height: 48,
-                      child: ShadSlider(
-                        initialValue: settings.inputGain,
-                        min: 0.0,
-                        max: 8.0,
-                        thumbRadius: 10,
-                        onChanged: (v) {
-                          settings.setInputGain(v);
-                          mumbleService.updateAudioSettings(inputGain: v);
-                          onUpdate(() {});
-                        },
+              const SettingLabel(title: 'Input Device', help: inputDeviceHelp),
+              const SizedBox(height: 4),
+              ListenableBuilder(
+                listenable: mumbleService,
+                builder: (context, _) {
+                  final devices = mumbleService.inputDevices;
+                  final captureDeviceId = settings.captureDeviceId;
+                  final hasCurrent =
+                      captureDeviceId == null ||
+                      devices.any((d) => d.id == captureDeviceId);
+
+                  return ShadSelect<String?>(
+                    placeholder: const Text('Default Device'),
+                    initialValue: captureDeviceId,
+                    onChanged: (value) async {
+                      settings.setCaptureDeviceId(value);
+                      await mumbleService.updateAudioSettings(
+                        captureDeviceId: value,
+                      );
+                    },
+                    options: [
+                      const ShadOption<String?>(
+                        value: null,
+                        child: Text('Default Input'),
                       ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 60,
-                child: Text(
-                  '${(settings.inputGain * 100).round()}%',
-                  style: theme.textTheme.muted,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          const SettingLabel(title: 'Microphone Test', help: micTestHelp),
-          const SizedBox(height: 4),
-          RumbleTooltip(
-            message: 'Visual microphone level feedback',
-            child: ValueListenableBuilder<double>(
-              valueListenable: mumbleService.volumeNotifier,
-              builder: (context, volume, child) {
-                final displayVolume = (volume * volumeMultiplier).clamp(
-                  0.0,
-                  1.0,
-                );
-                return Container(
-                  height: 24,
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Stack(
-                    children: [
-                      FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: displayVolume,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Colors.greenAccent, Colors.green],
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                      if (!hasCurrent)
+                        ShadOption<String?>(
+                          value: captureDeviceId,
+                          child: const Text('Unknown Device'),
+                        ),
+                      ...devices.map(
+                        (d) => ShadOption<String?>(
+                          value: d.id,
+                          child: Text(d.name),
                         ),
                       ),
                     ],
+                    selectedOptionBuilder: (context, value) {
+                      if (value == null) return const Text('Default Input');
+                      final device = devices.cast<AudioDevice?>().firstWhere(
+                        (d) => d?.id == value,
+                        orElse: () => null,
+                      );
+                      return Text(device?.name ?? 'Unknown Device');
+                    },
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              const SettingLabel(title: 'Input Gain', help: inputGainHelp),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: RumbleTooltip(
+                      message: 'Adjust the gain of your microphone',
+                      child: Padding(
+                        // The knob sticks out by its radius at both ends
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: SizedBox(
+                          height: 48,
+                          child: ShadSlider(
+                            initialValue: settings.inputGain,
+                            min: 0.0,
+                            max: 8.0,
+                            thumbRadius: 10,
+                            onChanged: (v) {
+                              settings.setInputGain(v);
+                              mumbleService.updateAudioSettings(inputGain: v);
+                              onUpdate(() {});
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'Speak into your mic to see the level.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-          const SizedBox(height: 16),
-          const SettingLabel(
-            title: 'Transmission',
-            help: transmissionModeHelp,
-          ),
-          const SizedBox(height: 4),
-          ShadSelect<TransmissionMode>(
-            key: const ValueKey('transmission-mode'),
-            initialValue: mumbleService.transmissionMode,
-            onChanged: (mode) async {
-              if (mode == null) return;
-              await mumbleService.setTransmissionMode(mode);
-              onUpdate(() {});
-            },
-            selectedOptionBuilder: (context, mode) =>
-                Text(transmissionModeName(mode)),
-            options: [
-              for (final mode in TransmissionMode.values)
-                ShadOption(
-                  value: mode,
-                  child: Text(transmissionModeName(mode)),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      '${(settings.inputGain * 100).round()}%',
+                      style: theme.textTheme.muted,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const SettingLabel(title: 'Microphone Test', help: micTestHelp),
+              const SizedBox(height: 4),
+              RumbleTooltip(
+                message: 'Visual microphone level feedback',
+                child: ValueListenableBuilder<double>(
+                  valueListenable: mumbleService.volumeNotifier,
+                  builder: (context, volume, child) {
+                    final displayVolume = (volume * volumeMultiplier).clamp(
+                      0.0,
+                      1.0,
+                    );
+                    return Container(
+                      height: 24,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Stack(
+                        children: [
+                          FractionallySizedBox(
+                            alignment: Alignment.centerLeft,
+                            widthFactor: displayVolume,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Colors.greenAccent, Colors.green],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Speak into your mic to see the level.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
             ],
           ),
-          ListenableBuilder(
-            listenable: mumbleService,
-            builder: (context, _) =>
-                mumbleService.transmissionMode ==
-                    TransmissionMode.voiceActivity
-                ? Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: VoiceLevelControl(service: mumbleService),
-                  )
-                : const SizedBox.shrink(),
-          ),
-          const SizedBox(height: 16),
-          // The same switch as the AEC button on the main screen
-          ListenableBuilder(
-            listenable: mumbleService,
-            builder: (context, _) => Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SettingLabel(
-                  title: 'Echo cancellation',
-                  help: echoCancellationHelp,
-                  trailing: ShadSwitch(
-                    key: const ValueKey('echo-cancellation-switch'),
-                    value: mumbleService.echoCancellationActive,
-                    enabled: !mumbleService.echoCancellationForced,
-                    onChanged: mumbleService.setEchoCancellation,
-                  ),
+          SettingsSection(
+            title: 'Sending',
+            children: [
+              const SettingLabel(
+                title: 'Transmission',
+                help: transmissionModeHelp,
+              ),
+              const SizedBox(height: 4),
+              ShadSelect<TransmissionMode>(
+                key: const ValueKey('transmission-mode'),
+                initialValue: mumbleService.transmissionMode,
+                onChanged: (mode) async {
+                  if (mode == null) return;
+                  await mumbleService.setTransmissionMode(mode);
+                  onUpdate(() {});
+                },
+                selectedOptionBuilder: (context, mode) =>
+                    Text(transmissionModeName(mode)),
+                options: [
+                  for (final mode in TransmissionMode.values)
+                    ShadOption(
+                      value: mode,
+                      child: Text(transmissionModeName(mode)),
+                    ),
+                ],
+              ),
+              ListenableBuilder(
+                listenable: mumbleService,
+                builder: (context, _) =>
+                    mumbleService.transmissionMode ==
+                        TransmissionMode.voiceActivity
+                    ? Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: VoiceLevelControl(service: mumbleService),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              const SizedBox(height: 16),
+              // The same switch as the AEC button on the main screen
+              ListenableBuilder(
+                listenable: mumbleService,
+                builder: (context, _) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SettingLabel(
+                      title: 'Echo cancellation',
+                      help: echoCancellationHelp,
+                      trailing: ShadSwitch(
+                        key: const ValueKey('echo-cancellation-switch'),
+                        value: mumbleService.echoCancellationActive,
+                        enabled: !mumbleService.echoCancellationForced,
+                        onChanged: mumbleService.setEchoCancellation,
+                      ),
+                    ),
+                    if (mumbleService.echoCancellationForced)
+                      Text(
+                        'Always on while the microphone opens by itself.',
+                        style: theme.textTheme.muted,
+                      ),
+                  ],
                 ),
-                if (mumbleService.echoCancellationForced)
-                  Text(
-                    'Always on while the microphone opens by itself.',
-                    style: theme.textTheme.muted,
-                  ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 24),
           AdvancedSection(
             children: [
               const SettingLabel(
