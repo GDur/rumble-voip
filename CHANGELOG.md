@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.26.0] - 2026-12-15
+- Switch the transmission mode on the main screen (push to talk, voice activation, always send); push to mute; a clear ON AIR look with a warning when the microphone sends only silence; text size setting; keep a channel visible while empty ones hide; settings under clearer headings; echo cancellation starts on
+
 ## [0.25.1] - 2026-12-05
 - Android floating button: the circles keep one size; swiping Rumble away also removes the button; tap the channel name to open Rumble
 
