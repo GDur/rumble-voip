@@ -192,6 +192,36 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      // Text is 90% of its old size until chosen otherwise, and fits at any size
+      expect(settings.textScale, kDefaultTextScale);
+      await tester.tap(row('general'));
+      await tester.pumpAndSettle();
+      expect(find.text('90%'), findsOneWidget);
+      final textSize = tester.widget<Text>(find.text('Text size'));
+      expect(
+        MediaQuery.textScalerOf(
+          tester.element(find.text('Text size')),
+        ).scale(10),
+        closeTo(9, 0.001),
+      );
+      expect(textSize.data, 'Text size');
+      await tester.tap(pageBack);
+      await tester.pumpAndSettle();
+      for (final scale in [kMaxTextScale, kMinTextScale]) {
+        await settings.setTextScale(scale);
+        await tester.pumpAndSettle();
+        for (final id in _pages) {
+          await tester.ensureVisible(row(id));
+          await tester.tap(row(id));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$id at $scale');
+          await tester.tap(pageBack);
+          await tester.pumpAndSettle();
+        }
+      }
+      await settings.setTextScale(kDefaultTextScale);
+      await tester.pumpAndSettle();
+
       // Fine-tuning is folded away, and every setting explains itself
       const settingsByPage = {
         'audioInput': (

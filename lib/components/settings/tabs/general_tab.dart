@@ -56,6 +56,53 @@ class GeneralTab extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
+              const Text(
+                'Text size',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: RumbleTooltip(
+                      message: 'Make all text bigger or smaller',
+                      child: Padding(
+                        // The knob sticks out by its radius at both ends
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: SizedBox(
+                          height: 48,
+                          child: ShadSlider(
+                            key: const ValueKey('text-size'),
+                            initialValue: settings.textScale,
+                            min: kMinTextScale,
+                            max: kMaxTextScale,
+                            divisions: ((kMaxTextScale - kMinTextScale) / 0.05)
+                                .round(),
+                            thumbRadius: 10,
+                            onChanged: (v) {
+                              settings.setTextScale(v);
+                              onUpdate(() {});
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: 60,
+                    child: Text(
+                      '${(settings.textScale * 100).round()}%',
+                      key: const ValueKey('text-size-value'),
+                    ),
+                  ),
+                ],
+              ),
+              const Text(
+                'Makes all text bigger or smaller. 90% is the default.',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
             ],
           ),
           SettingsSection(

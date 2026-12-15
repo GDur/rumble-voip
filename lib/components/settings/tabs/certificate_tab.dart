@@ -20,7 +20,10 @@ class CertificateTab extends StatelessWidget {
     final certService = Provider.of<CertificateService>(context);
     final theme = ShadTheme.of(context);
 
-    return Column(
+    // Scrolls as a whole: with big text the explanation and the buttons alone
+    // are taller than a phone
+    return SingleChildScrollView(
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
@@ -197,8 +200,9 @@ class CertificateTab extends StatelessWidget {
           },
         ),
         const SizedBox(height: 20),
-        Expanded(child: _buildCertificateList(context, certService, theme)),
+        _buildCertificateList(context, certService, theme),
       ],
+      ),
     );
   }
 
@@ -217,6 +221,9 @@ class CertificateTab extends StatelessWidget {
     }
 
     return ListView.builder(
+      // Part of the page's scrolling
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
       itemCount: certService.certificates.length,
       itemBuilder: (context, index) {
         final cert = certService.certificates[index];

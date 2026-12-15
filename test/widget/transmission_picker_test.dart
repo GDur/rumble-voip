@@ -171,6 +171,22 @@ void main() {
     );
   }
 
+  for (final scale in [kMinTextScale, kMaxTextScale]) {
+    testWidgets('the main screen and the sheet fit at text size $scale', (
+      tester,
+    ) async {
+      await settings.setTextScale(scale);
+      await pumpHome(tester, const Size(320, 568));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mode-voiceActivity')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('the level is grey where nothing of it is sent', (tester) async {
     await pumpHome(tester, const Size(360, 780));
     await tester.tap(button);

@@ -22,6 +22,7 @@ import 'package:rumble/components/rumble_tooltip.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rumble/services/settings_service.dart';
+import 'package:rumble/utils/user_text_scaler.dart';
 import 'package:rumble/services/certificate_service.dart';
 import 'package:rumble/services/hotkey_service.dart';
 import 'package:rumble/services/overlay_ptt_service.dart';
@@ -217,7 +218,15 @@ class MyApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<SettingsService>(
       builder: (context, settings, _) => ShadApp(
-        builder: (context, child) => _WindowResizeListener(child: child!),
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(
+              textScaler: UserTextScaler(media.textScaler, settings.textScale),
+            ),
+            child: _WindowResizeListener(child: child!),
+          );
+        },
         title: 'Rumble',
         debugShowCheckedModeBanner: false,
         themeMode: settings.themeMode,

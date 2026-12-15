@@ -9,10 +9,16 @@ enum PttKey { none, control, shift, alt, command, capsLock }
 /// The voice activation minimum at which loudness does not matter, in dB.
 const double kVoiceMinLevelOff = -60;
 
+// How big text is, against the size the app had before this could be chosen
+const double kDefaultTextScale = 0.9;
+const double kMinTextScale = 0.7;
+const double kMaxTextScale = 1.3;
+
 class SettingsService extends ChangeNotifier {
   static const String _kPttKey = 'ptt_key';
   static const String _kPttSuppress = 'ptt_suppress';
   static const String _kThemeMode = 'theme_mode';
+  static const String _kTextScale = 'text_scale';
   static const String _kCustomHotkey = 'custom_hotkey';
   static const String _kHotkeyBindings = 'hotkey_bindings';
   static const String _kWindowWidth = 'window_width';
@@ -46,6 +52,7 @@ class SettingsService extends ChangeNotifier {
   PttKey _pttKey;
   bool _pttSuppress;
   ThemeMode _themeMode;
+  double _textScale;
   Map<String, dynamic>? _customHotkey;
   List<Map<String, dynamic>> _hotkeyBindings;
   bool _reconnectToLastServer;
@@ -81,6 +88,10 @@ class SettingsService extends ChangeNotifier {
       _voiceMinLevelDb =
           _prefs.getDouble(_kVoiceMinLevel) ?? kVoiceMinLevelOff,
       _themeMode = ThemeMode.values[_prefs.getInt(_kThemeMode) ?? 2],
+      _textScale = (_prefs.getDouble(_kTextScale) ?? kDefaultTextScale).clamp(
+        kMinTextScale,
+        kMaxTextScale,
+      ),
       _reconnectToLastServer = _prefs.getBool(_kReconnectToLastServer) ?? false,
       _lastServerJson = _prefs.getString(_kLastServerJson),
       _captureDeviceId = _prefs.getString(_kCaptureDeviceId),
@@ -146,6 +157,7 @@ class SettingsService extends ChangeNotifier {
   TransmissionMode get transmissionMode => _transmissionMode;
   double get voiceMinLevelDb => _voiceMinLevelDb;
   ThemeMode get themeMode => _themeMode;
+  double get textScale => _textScale;
   Map<String, dynamic>? get customHotkey => _customHotkey;
   bool get reconnectToLastServer => _reconnectToLastServer;
   String? get lastServerJson => _lastServerJson;
@@ -172,6 +184,12 @@ class SettingsService extends ChangeNotifier {
   double? get windowHeight => _prefs.getDouble(_kWindowHeight);
   double? get windowX => _prefs.getDouble(_kWindowX);
   double? get windowY => _prefs.getDouble(_kWindowY);
+
+  Future<void> setTextScale(double scale) async {
+    _textScale = scale.clamp(kMinTextScale, kMaxTextScale);
+    await _prefs.setDouble(_kTextScale, _textScale);
+    notifyListeners();
+  }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     _themeMode = mode;
