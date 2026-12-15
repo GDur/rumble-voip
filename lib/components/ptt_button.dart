@@ -11,6 +11,9 @@ const Color kBrandGreen = Color(0xFF00FF7F);
 /// Text on the green of the on-air button
 const Color kOnAirText = Color(0xFF04210F);
 
+/// Your microphone gives nothing but silence
+const Color kMicWarning = Color(0xFFFFB300);
+
 class PushToTalkButton extends StatelessWidget {
   final MumbleService service;
   final double width;
@@ -38,6 +41,7 @@ class PushToTalkButton extends StatelessWidget {
         final bool isPressed = service.isTalking && !isOnAir;
         final bool isSuppressed = service.isSuppressed;
         final bool isMuted = service.isMuted || service.isPushMuted;
+        final warning = service.micWarning;
 
         final isDesktop =
             !kIsWeb &&
@@ -62,10 +66,12 @@ class PushToTalkButton extends StatelessWidget {
           border = red.withValues(alpha: 0.5);
           textColor = red;
         } else if (isOnAir) {
+          // Amber: on air, but there is nothing in it
+          final silent = warning == MicWarning.sendingSilence;
           label = 'ON AIR';
-          fill = kBrandGreen;
-          border = kBrandGreen;
-          textColor = kOnAirText;
+          fill = silent ? kMicWarning : kBrandGreen;
+          border = fill;
+          textColor = silent ? Colors.black87 : kOnAirText;
         } else {
           label = switch (mode) {
             TransmissionMode.voiceActivity => compact ? 'AUTO' : 'LISTENING',
@@ -79,10 +85,18 @@ class PushToTalkButton extends StatelessWidget {
           fill = Colors.transparent;
           final held = theme.colorScheme.foreground;
           final quiet = theme.colorScheme.mutedForeground;
-          border = isPressed
+          // Listening for you, with no microphone to hear you
+          final deaf = warning == MicWarning.noSound;
+          border = deaf
+              ? kMicWarning.withValues(alpha: 0.7)
+              : isPressed
               ? held.withValues(alpha: 0.8)
               : quiet.withValues(alpha: 0.45);
-          textColor = isPressed ? held : quiet;
+          textColor = deaf
+              ? kMicWarning
+              : isPressed
+              ? held
+              : quiet;
         }
 
         // Where your voice decides, a thin line shows that it is heard

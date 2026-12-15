@@ -33,6 +33,7 @@ import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:rumble/components/server_card.dart';
 import 'package:rumble/components/ptt_button.dart';
 import 'package:rumble/components/on_air_ring.dart';
+import 'package:rumble/components/mic_warning_strip.dart';
 import 'package:rumble/components/transmission_picker.dart';
 import 'package:rumble/components/add_server_dialog.dart';
 import 'package:rumble/components/settings/settings_dialog.dart';
@@ -1258,33 +1259,39 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          // Shrinks on the smallest phones instead of pushing out the buttons
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
+          MicWarningStrip(service: service),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Shrinks on the smallest phones instead of pushing out the buttons
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TransmissionModeButton(service: service),
+                      // A shortcut for testing; everyone has the switch in Settings
+                      if (kDebugMode) ...[
+                        const SizedBox(width: 8),
+                        _buildAecToggle(service),
+                        _buildAecHelp(),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Row(
                 children: [
-                  TransmissionModeButton(service: service),
-                  // A shortcut for testing; everyone has the switch in Settings
-                  if (kDebugMode) ...[
-                    const SizedBox(width: 8),
-                    _buildAecToggle(service),
-                    _buildAecHelp(),
-                  ],
+                  _buildMicStatus(service),
+                  SizedBox(width: isSlim ? 8 : 16),
+                  _buildPTTButton(service, isSlim),
                 ],
               ),
-            ),
-          ),
-          Row(
-            children: [
-              _buildMicStatus(service),
-              SizedBox(width: isSlim ? 8 : 16),
-              _buildPTTButton(service, isSlim),
             ],
           ),
         ],
@@ -1393,6 +1400,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final isSilenced = service.micSilenced;
     final isDeafened = service.isDeafened;
     final isOnAir = service.isOnAir;
+    // Your voice goes out, but there is none in it
+    final isEmpty = service.micWarning == MicWarning.sendingSilence;
+    final onAirColor = isEmpty ? kMicWarning : kBrandGreen;
 
     return Row(
       children: [
@@ -1402,24 +1412,26 @@ class _HomeScreenState extends State<HomeScreen> {
           clipBehavior: Clip.none,
           children: [
             // Quiet while nothing goes out: only your voice leaving lights up
-            OnAirRing(active: isOnAir, color: kBrandGreen),
+            OnAirRing(active: isOnAir, color: onAirColor),
             if (settings.showVolumeIndicator && isOnAir)
               VolumeIndicator(
                 volumeNotifier: service.volumeNotifier,
                 isMuted: isMuted,
                 isDeafened: isDeafened,
-                foregroundColor: kBrandGreen,
+                foregroundColor: onAirColor,
                 mutedColor: theme.colorScheme.mutedForeground,
               ),
             RumbleTooltip(
               message: isMuted ? 'Unmute' : 'Mute',
               child: ShadIconButton.ghost(
                 icon: Icon(
-                  isSilenced ? LucideIcons.micOff : LucideIcons.mic,
+                  isSilenced || isEmpty
+                      ? LucideIcons.micOff
+                      : LucideIcons.mic,
                   color: isSilenced
                       ? theme.colorScheme.destructive
                       : isOnAir
-                      ? kBrandGreen
+                      ? onAirColor
                       : theme.colorScheme.mutedForeground,
                   size: 20,
                 ),

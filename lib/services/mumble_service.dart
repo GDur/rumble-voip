@@ -40,6 +40,15 @@ Future<dumble.MumbleClient> _loginToServer(dumble.ConnectionOptions options) =>
       useUdp: true,
     );
 
+/// What is wrong with a microphone that gives nothing but silence
+enum MicWarning {
+  /// Your voice goes out, but there is none in it
+  sendingSilence,
+
+  /// Nothing goes out, and nothing is picked up that could set it off
+  noSound,
+}
+
 class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   final RustAudioEngine _rustEngine;
   final DeviceLister _deviceLister;
@@ -66,6 +75,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   double _voiceMinLevelDb = kVoiceMinLevelOff;
   // What the engine reports: your voice is going out
   bool _isTransmitting = false;
+  // The engine opened the microphone, so its level means something
+  bool _micWatched = false;
+  double _inputGain = 1;
+  DateTime? _micQuietSince;
+  bool _micDead = false;
   // You asked to be muted or deafened and the server has not answered yet
   bool _muteAsked = false;
   // The microphone is silent while a button or key is held. Only this device
@@ -152,6 +166,50 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   /// [isTalking] it stays off while a held button gets nowhere: no sound
   /// arrives, you are muted or the voice connection is down.
   bool get isOnAir => _isTransmitting;
+
+  /// What the microphone gives is nothing but digital silence: it is off,
+  /// blocked or not plugged in. Even a quiet room has a noise floor above it.
+  bool get micDead => _micDead;
+
+  /// What to tell about a dead microphone, while it matters.
+  MicWarning? get micWarning {
+    if (!_micDead || micSilenced) return null;
+    if (isOnAir) return MicWarning.sendingSilence;
+    // Where speech decides nothing goes out, so nothing says it is on air
+    return _transmissionMode == TransmissionMode.voiceActivity
+        ? MicWarning.noSound
+        : null;
+  }
+
+  /// The level is that of what the engine got from the microphone times the
+  /// input gain, and is measured every 100 ms
+  static const double deadMicLevel = 0.0001;
+  static const Duration deadMicAfter = Duration(milliseconds: 1500);
+
+  void _watchMicLevel(double level) {
+    // With (almost) no gain a silent level says nothing about the microphone
+    final quiet =
+        _micWatched && _inputGain > 0.05 && level / _inputGain < deadMicLevel;
+    if (quiet) {
+      _micQuietSince ??= clockNow();
+    } else {
+      _micQuietSince = null;
+    }
+    final dead =
+        quiet && clockNow().difference(_micQuietSince!) >= deadMicAfter;
+    if (dead == _micDead) return;
+    _micDead = dead;
+    _voiceLog.add(
+      'mic ${dead ? 'silent' : 'heard again'} level=$level gain=$_inputGain',
+    );
+    notifyListeners();
+  }
+
+  void _forgetMic() {
+    _micWatched = false;
+    _micQuietSince = null;
+    _micDead = false;
+  }
   bool get isSuppressed => self?.isSuppressed ?? false;
 
   bool get hasMicPermission => true; // For now
@@ -212,6 +270,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       event.when(
         audioVolume: (vol) {
           volumeNotifier.value = vol;
+          _watchMicLevel(vol);
         },
         userTalking: (sessionId, isTalking) {
           if (isTalking) {
@@ -290,6 +349,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _users.clear();
     _talkingUsers.clear();
     _isTransmitting = false;
+    _forgetMic();
     _muteAsked = false;
     _pushMuted = false;
     _muteButtonDownAt = null;
@@ -387,6 +447,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
             encryptNonce: crypt.clientNonce,
             decryptNonce: crypt.serverNonce,
           );
+          _micWatched = true;
         } catch (_) {
           _audioInitialized = false;
           rethrow;
@@ -439,6 +500,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _users.clear();
       _talkingUsers.clear();
       _isTransmitting = false;
+      _forgetMic();
       _muteAsked = false;
       _pushMuted = false;
       _muteButtonDownAt = null;
@@ -539,6 +601,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         decryptNonce: crypt.serverNonce,
       );
       _audioInitialized = true;
+      _micWatched = true;
     }
   }
 
@@ -974,6 +1037,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     await _rustEngine.setConfig(config: bridgeConfig);
 
     if (inputGain != null) {
+      _inputGain = inputGain;
       await _rustEngine.setInputGain(gain: inputGain);
     }
     if (outputVolume != null) {

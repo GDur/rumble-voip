@@ -5,6 +5,7 @@ import 'package:dumble/dumble.dart' as dumble;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:rumble/components/mic_warning_strip.dart';
 import 'package:rumble/components/ptt_button.dart';
 import 'package:rumble/models/server.dart';
 import 'package:rumble/services/mumble_service.dart';
@@ -406,6 +407,162 @@ void main() {
       mumble.releaseMuteButton();
       await tester.pump();
       expect(find.text('LISTENING'), findsOneWidget);
+    });
+  });
+
+  group('a microphone that gives only silence', () {
+    var now = DateTime(2026, 12, 15, 12);
+
+    Future<void> level(double value, {int afterMs = 0}) async {
+      now = now.add(Duration(milliseconds: afterMs));
+      events.add(AudioEvent.audioVolume(value));
+      await pumpEventQueue();
+    }
+
+    // The microphone level arrives every 100 ms
+    Future<void> silentFor(int ms) async {
+      await level(0);
+      await level(0, afterMs: ms);
+    }
+
+    Future<void> connected() async {
+      now = DateTime(2026, 12, 15, 12);
+      await start();
+      mumble.clockNow = () => now;
+      await connect();
+    }
+
+    Future<void> goOnAir() async {
+      await mumble.startPushToTalk();
+      events.add(const AudioEvent.transmitting(true));
+      await pumpEventQueue();
+    }
+
+    test('is reported after a moment of nothing but silence', () async {
+      await connected();
+      await level(0);
+      await level(0, afterMs: 1000);
+      expect(mumble.micDead, isFalse);
+
+      await level(0, afterMs: 600);
+      expect(mumble.micDead, isTrue);
+
+      await level(0.02, afterMs: 100);
+      expect(mumble.micDead, isFalse);
+    });
+
+    test('is not mistaken for a quiet room', () async {
+      await connected();
+      for (var i = 0; i < 40; i++) {
+        await level(0.0005, afterMs: 100);
+      }
+      expect(mumble.micDead, isFalse);
+    });
+
+    test('is not judged where the input gain is turned right down', () async {
+      await connected();
+      await mumble.updateAudioSettings(inputGain: 0.01);
+      await silentFor(3000);
+      expect(mumble.micDead, isFalse);
+    });
+
+    test('is not judged before the engine opened the microphone', () async {
+      await start();
+      mumble.clockNow = () => now;
+      await silentFor(3000);
+      expect(mumble.micDead, isFalse);
+    });
+
+    test('while on air is sending silence', () async {
+      await connected();
+      await goOnAir();
+      expect(mumble.micWarning, isNull);
+
+      await silentFor(2000);
+      expect(mumble.micWarning, MicWarning.sendingSilence);
+
+      await level(0.02, afterMs: 100);
+      expect(mumble.micWarning, isNull);
+    });
+
+    test('while waiting to talk is nothing to warn about', () async {
+      await connected();
+      await silentFor(2000);
+      expect(mumble.micDead, isTrue);
+      expect(mumble.micWarning, isNull);
+    });
+
+    test('where speech decides says that no sound is picked up', () async {
+      await connected();
+      await mumble.setTransmissionMode(TransmissionMode.voiceActivity);
+      await silentFor(2000);
+      expect(mumble.micWarning, MicWarning.noSound);
+
+      // Muted, nobody expects to hear you
+      mumble.pressMuteButton();
+      expect(mumble.micWarning, isNull);
+      mumble.releaseMuteButton();
+    });
+
+    test('is forgotten after leaving the server', () async {
+      await connected();
+      when(() => engine.disconnect()).thenAnswer((_) async {});
+      await silentFor(2000);
+      expect(mumble.micDead, isTrue);
+
+      await mumble.disconnect();
+      expect(mumble.micDead, isFalse);
+    });
+
+    testWidgets('turns the on-air button amber and says why', (tester) async {
+      await start();
+      mumble.clockNow = () => now;
+      await tester.runAsync(connect);
+      await tester.pumpWidget(
+        ShadApp(
+          home: ChangeNotifierProvider.value(
+            value: settings,
+            child: Scaffold(
+              body: Column(
+                children: [
+                  MicWarningStrip(service: mumble),
+                  PushToTalkButton(service: mumble),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      const strip = ValueKey('mic-warning');
+      expect(find.byKey(strip), findsNothing);
+
+      await mumble.startPushToTalk();
+      events.add(const AudioEvent.transmitting(true));
+      await tester.pump();
+      await tester.pump();
+      // The level arrives every 100 ms; time stands still in a widget test
+      events.add(const AudioEvent.audioVolume(0));
+      await tester.pump();
+      now = now.add(const Duration(seconds: 2));
+      events.add(const AudioEvent.audioVolume(0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.text('Mic turned off? Sending silence.'), findsOneWidget);
+      expect(find.text('ON AIR'), findsOneWidget);
+      final button = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byType(PushToTalkButton),
+          matching: find.byType(AnimatedContainer),
+        ),
+      );
+      expect((button.decoration! as BoxDecoration).color, kMicWarning);
+
+      now = now.add(const Duration(milliseconds: 100));
+      events.add(const AudioEvent.audioVolume(0.02));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.byKey(strip), findsNothing);
     });
   });
 }
