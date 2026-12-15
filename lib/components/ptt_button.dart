@@ -8,6 +8,9 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 const Color kBrandGreen = Color(0xFF00FF7F);
 
+/// Text on the green of the on-air button
+const Color kOnAirText = Color(0xFF04210F);
+
 class PushToTalkButton extends StatelessWidget {
   final MumbleService service;
   final double width;
@@ -30,7 +33,9 @@ class PushToTalkButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: service,
       builder: (context, _) {
-        final bool isTalking = service.isTalking;
+        final bool isOnAir = service.isOnAir;
+        // Held, but nothing goes out (yet)
+        final bool isPressed = service.isTalking && !isOnAir;
         final bool isSuppressed = service.isSuppressed;
         final bool isMuted = service.isMuted || service.isPushMuted;
 
@@ -45,20 +50,48 @@ class PushToTalkButton extends StatelessWidget {
         final mode = service.transmissionMode;
         final holdToTalk = mode == TransmissionMode.pushToTalk;
 
-        String label = compact ? 'PTT' : 'HOLD TO TALK';
-        if (isSuppressed) {
-          label = compact ? 'SUPPR' : 'SUPPRESSED';
-        } else if (isMuted) {
-          label = 'MUTED';
-        } else if (isTalking) {
-          label = 'TALKING...';
-        } else if (mode == TransmissionMode.voiceActivity) {
-          label = compact ? 'AUTO' : 'VOICE ACTIVATED';
-        } else if (mode == TransmissionMode.continuous) {
-          label = compact ? 'ON' : 'ALWAYS SENDING';
-        } else if (!compact && isDesktop && settings.pttKey != PttKey.none) {
-          label = 'HOLD [${settings.pttKey.name.toUpperCase()}]';
+        // Only one state shines: your voice is going out
+        final String label;
+        final Color fill;
+        final Color border;
+        final Color textColor;
+        if (isSuppressed || isMuted) {
+          final red = theme.colorScheme.destructive;
+          label = isSuppressed ? (compact ? 'SUPPR' : 'SUPPRESSED') : 'MUTED';
+          fill = red.withValues(alpha: 0.08);
+          border = red.withValues(alpha: 0.5);
+          textColor = red;
+        } else if (isOnAir) {
+          label = 'ON AIR';
+          fill = kBrandGreen;
+          border = kBrandGreen;
+          textColor = kOnAirText;
+        } else {
+          label = switch (mode) {
+            TransmissionMode.voiceActivity => compact ? 'AUTO' : 'LISTENING',
+            TransmissionMode.continuous =>
+              compact ? 'ALWAYS' : 'ALWAYS SENDING',
+            TransmissionMode.pushToTalk =>
+              !compact && isDesktop && settings.pttKey != PttKey.none
+                  ? 'HOLD [${settings.pttKey.name.toUpperCase()}]'
+                  : (compact ? 'PTT' : 'HOLD TO TALK'),
+          };
+          fill = Colors.transparent;
+          final held = theme.colorScheme.foreground;
+          final quiet = theme.colorScheme.mutedForeground;
+          border = isPressed
+              ? held.withValues(alpha: 0.8)
+              : quiet.withValues(alpha: 0.45);
+          textColor = isPressed ? held : quiet;
         }
+
+        // Where your voice decides, a thin line shows that it is heard
+        final showsLevel =
+            mode == TransmissionMode.voiceActivity &&
+            !isOnAir &&
+            !isMuted &&
+            !isSuppressed &&
+            service.micLevelAvailable;
 
         return Listener(
           onPointerDown: (_) => holdToTalk
@@ -76,45 +109,46 @@ class PushToTalkButton extends StatelessWidget {
             height: height,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              gradient: (isSuppressed || isMuted)
-                  ? LinearGradient(
-                      colors: [
-                        theme.colorScheme.destructive.withValues(alpha: 0.1),
-                        theme.colorScheme.destructive.withValues(alpha: 0.2),
-                      ],
-                    )
-                  : isTalking
-                  ? const LinearGradient(
-                      colors: [Colors.blueAccent, Color(0xFF448AFF)],
-                    )
-                  : LinearGradient(
-                      colors: [kBrandGreen, kBrandGreen.withValues(alpha: 0.8)],
-                    ),
+              color: fill,
+              border: Border.all(color: border, width: 1.5),
               borderRadius: BorderRadius.circular(16),
-              boxShadow: [
-                BoxShadow(
-                  color: (isSuppressed || isMuted)
-                      ? Colors.transparent
-                      : isTalking
-                      ? Colors.blueAccent.withValues(alpha: 0.4)
-                      : kBrandGreen.withValues(alpha: 0.2),
-                  blurRadius: isTalking ? 20 : 10,
-                  offset: const Offset(0, 4),
-                ),
-              ],
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: isTalking
-                    ? Colors.white
-                    : ((isSuppressed || isMuted)
-                          ? theme.colorScheme.destructive
-                          : Colors.black),
-                fontSize: compact ? 12 : 14,
-                fontWeight: FontWeight.bold,
-                letterSpacing: compact ? 0.8 : 1.2,
-              ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: compact ? 12 : 14,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: compact ? 0.8 : 1.2,
+                  ),
+                ),
+                if (showsLevel)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 6,
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: service.volumeNotifier,
+                      builder: (context, volume, _) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: (volume * 35).clamp(0.0, 1.0),
+                          child: Container(
+                            key: const ValueKey('voice-level-line'),
+                            height: 2,
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.mutedForeground,
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         );

@@ -147,7 +147,7 @@ class AudioOutputTab extends StatelessWidget {
                 title: 'Show volume indicator',
                 help: volumeIndicatorHelp,
                 trailing: RumbleTooltip(
-                  message: 'Show your volume level next to the mic icon',
+                  message: 'Show your volume level in the ring around the mic icon',
                   child: ShadSwitch(
                     value: settings.showVolumeIndicator,
                     onChanged: (v) {

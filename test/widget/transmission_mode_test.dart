@@ -319,10 +319,93 @@ void main() {
         ),
       ),
     );
-    expect(find.text('VOICE ACTIVATED'), findsOneWidget);
+    expect(find.text('LISTENING'), findsOneWidget);
 
     await tester.tap(find.byType(PushToTalkButton));
     await tester.pumpAndSettle();
     verifyNever(() => engine.setPtt(active: any(named: 'active')));
+  });
+
+  group('on air', () {
+    Future<void> showButton(WidgetTester tester) => tester.pumpWidget(
+      ShadApp(
+        home: ChangeNotifierProvider.value(
+          value: settings,
+          child: Scaffold(
+            body: Center(child: PushToTalkButton(service: mumble)),
+          ),
+        ),
+      ),
+    );
+
+    Future<void> engineSays(WidgetTester tester, AudioEvent event) async {
+      events.add(event);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('a held button says on air only once the engine sends', (
+      tester,
+    ) async {
+      await start();
+      await showButton(tester);
+      expect(find.text('HOLD TO TALK'), findsOneWidget);
+
+      await mumble.startPushToTalk();
+      await tester.pump();
+      // Held, but nothing has been said to be going out
+      expect(mumble.isTalking, isTrue);
+      expect(mumble.isOnAir, isFalse);
+      expect(find.text('ON AIR'), findsNothing);
+
+      await engineSays(tester, const AudioEvent.transmitting(true));
+      expect(find.text('ON AIR'), findsOneWidget);
+
+      await engineSays(tester, const AudioEvent.transmitting(false));
+      expect(find.text('ON AIR'), findsNothing);
+      expect(find.text('HOLD TO TALK'), findsOneWidget);
+    });
+
+    testWidgets('where speech decides, a thin line shows that you are heard', (
+      tester,
+    ) async {
+      await start();
+      await mumble.setTransmissionMode(TransmissionMode.voiceActivity);
+      await tester.runAsync(connect);
+      await showButton(tester);
+
+      const line = ValueKey('voice-level-line');
+      expect(find.text('LISTENING'), findsOneWidget);
+      expect(find.byKey(line), findsOneWidget);
+
+      mumble.volumeNotifier.value = 0.01;
+      await tester.pump();
+      expect(
+        tester
+            .widget<FractionallySizedBox>(find.byType(FractionallySizedBox))
+            .widthFactor,
+        closeTo(0.35, 0.001),
+      );
+
+      await engineSays(tester, const AudioEvent.transmitting(true));
+      expect(find.text('ON AIR'), findsOneWidget);
+      expect(find.byKey(line), findsNothing);
+    });
+
+    testWidgets('a held mute button shows that you are muted', (tester) async {
+      await start();
+      await mumble.setTransmissionMode(TransmissionMode.voiceActivity);
+      await tester.runAsync(connect);
+      await showButton(tester);
+
+      mumble.pressMuteButton();
+      await tester.pump();
+      expect(find.text('MUTED'), findsOneWidget);
+      expect(find.byKey(const ValueKey('voice-level-line')), findsNothing);
+
+      mumble.releaseMuteButton();
+      await tester.pump();
+      expect(find.text('LISTENING'), findsOneWidget);
+    });
   });
 }

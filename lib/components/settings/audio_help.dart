@@ -107,7 +107,7 @@ const outputVolumeHelp = SettingHelp('How loud you hear everyone else.', [
 ]);
 
 const volumeIndicatorHelp = SettingHelp(
-  'A circle behind the microphone button that grows when you talk.',
+  'A circle inside the ring around the microphone that grows with your voice while it goes out.',
   ['Turn it on to see at a glance that your microphone picks you up.'],
 );
 

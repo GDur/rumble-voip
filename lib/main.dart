@@ -32,6 +32,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:rumble/components/server_card.dart';
 import 'package:rumble/components/ptt_button.dart';
+import 'package:rumble/components/on_air_ring.dart';
 import 'package:rumble/components/transmission_picker.dart';
 import 'package:rumble/components/add_server_dialog.dart';
 import 'package:rumble/components/settings/settings_dialog.dart';
@@ -1389,14 +1390,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final theme = ShadTheme.of(context);
     final settings = Provider.of<SettingsService>(context);
     final isMuted = service.isMuted;
+    final isSilenced = service.micSilenced;
     final isDeafened = service.isDeafened;
+    final isOnAir = service.isOnAir;
 
     return Row(
       children: [
+        // The waves leave the ring and need the room
         Stack(
           alignment: Alignment.center,
+          clipBehavior: Clip.none,
           children: [
-            if (settings.showVolumeIndicator)
+            // Quiet while nothing goes out: only your voice leaving lights up
+            OnAirRing(active: isOnAir, color: kBrandGreen),
+            if (settings.showVolumeIndicator && isOnAir)
               VolumeIndicator(
                 volumeNotifier: service.volumeNotifier,
                 isMuted: isMuted,
@@ -1408,10 +1415,12 @@ class _HomeScreenState extends State<HomeScreen> {
               message: isMuted ? 'Unmute' : 'Mute',
               child: ShadIconButton.ghost(
                 icon: Icon(
-                  isMuted ? LucideIcons.micOff : LucideIcons.mic,
-                  color: isMuted
+                  isSilenced ? LucideIcons.micOff : LucideIcons.mic,
+                  color: isSilenced
                       ? theme.colorScheme.destructive
-                      : theme.colorScheme.primary,
+                      : isOnAir
+                      ? kBrandGreen
+                      : theme.colorScheme.mutedForeground,
                   size: 20,
                 ),
                 onPressed: () => service.toggleMute(),
@@ -1551,20 +1560,13 @@ class _VolumeIndicatorPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    // 1. Draw background circle (outside ring)
-    final bgPaint = Paint()
-      ..color = foregroundColor.withValues(alpha: 0.05)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, 18.0, bgPaint);
-
     final volume = volumeNotifier.value;
     const double volumeMultiplier = 35.0; // Responsive scale
     final displayVolume = (volume * volumeMultiplier).clamp(0.0, 1.0);
 
     // 2. Calculate inner circle size (radius)
-    // Larger baseline: 15px (30px diameter)
-    // Dynamic expansion up to 24px (48px diameter)
-    final innerRadius = 15.0 + (9.0 * displayVolume);
+    // It grows with your voice, up to the ring around the microphone
+    final innerRadius = 8.0 + ((kOnAirRingRadius - 8.0) * displayVolume);
 
     // 3. Draw indicator circle
     final innerPaint = Paint()..style = PaintingStyle.fill;

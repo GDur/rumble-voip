@@ -147,6 +147,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       ? _isLocalPttActive
       : _isTransmitting;
   double get currentVolume => volumeNotifier.value;
+
+  /// Your voice is going out right now, as the engine reports it. Unlike
+  /// [isTalking] it stays off while a held button gets nowhere: no sound
+  /// arrives, you are muted or the voice connection is down.
+  bool get isOnAir => _isTransmitting;
   bool get isSuppressed => self?.isSuppressed ?? false;
 
   bool get hasMicPermission => true; // For now
