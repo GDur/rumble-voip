@@ -130,6 +130,8 @@ void main() {
         expect(mumble.transmissionMode, TransmissionMode.voiceActivity);
         expect(sentToEngine().transmissionMode, TransmissionMode.voiceActivity);
         expect(tester.takeException(), isNull);
+        // Where nothing is held to talk, the sheet says what holding does
+        expect(find.byKey(const ValueKey('mute-hint')), findsOneWidget);
         // Phone sized, also in a large window
         expect(tester.getSize(slider).width, lessThanOrEqualTo(440));
 
@@ -153,6 +155,7 @@ void main() {
         await tester.tap(ptt);
         await tester.pumpAndSettle();
         expect(slider, findsNothing);
+        expect(find.byKey(const ValueKey('mute-hint')), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

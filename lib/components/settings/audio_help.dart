@@ -143,5 +143,8 @@ const transmissionModeHelp = SettingHelp(
         'left out.',
     'Change it quickly with the button next to the talk button.',
     'Muting yourself stops it in every mode.',
+    'Voice activated and Always send: hold the big button (or the talk key) '
+        'to be silent while you hold it, as for a cough. Nobody sees you as '
+        'muted. A short tap mutes you until you tap again.',
   ],
 );

@@ -54,6 +54,10 @@ void main() {
   late SettingsService settings;
   late MumbleService mumble;
   late _Client client;
+  late _Self me;
+  late dumble.UserListener listener;
+  // What the engine was last told about muting the microphone
+  var muted = false;
 
   Future<void> start() async {
     engine = MockRustAudioEngine();
@@ -91,6 +95,49 @@ void main() {
               as MumbleConfig)
           .transmissionMode;
 
+  Future<void> connect() async {
+    final channel = _Channel();
+    when(() => channel.channelId).thenReturn(0);
+    me = _Self();
+    when(() => me.session).thenReturn(1);
+    when(() => me.name).thenReturn('Me');
+    when(() => me.channel).thenReturn(channel);
+    final crypt = _Crypt();
+    when(() => crypt.key).thenReturn(Uint8List(16));
+    when(() => crypt.clientNonce).thenReturn(Uint8List(16));
+    when(() => crypt.serverNonce).thenReturn(Uint8List(16));
+    when(() => client.self).thenReturn(me);
+    when(() => client.cryptState).thenReturn(crypt);
+    when(() => client.getUsers()).thenReturn({1: me});
+    when(() => client.getChannels()).thenReturn({});
+    when(
+      () => engine.initializeAudio(
+        host: any(named: 'host'),
+        port: any(named: 'port'),
+        key: any(named: 'key'),
+        encryptNonce: any(named: 'encryptNonce'),
+        decryptNonce: any(named: 'decryptNonce'),
+      ),
+    ).thenAnswer((_) async {});
+    muted = false;
+    when(
+      () => engine.setMicMuted(muted: any(named: 'muted')),
+    ).thenAnswer((call) => muted = call.namedArguments[#muted] as bool);
+
+    await mumble.connect(
+      MumbleServer(
+        id: '1',
+        name: 'Test',
+        host: 'localhost',
+        port: 64738,
+        username: 'Me',
+      ),
+    );
+    listener =
+        verify(() => me.add(captureAny())).captured.first
+            as dumble.UserListener;
+  }
+
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     settings = SettingsService(await SharedPreferences.getInstance());
@@ -127,46 +174,7 @@ void main() {
   test('muting keeps the microphone closed until the server answers', () async {
     await start();
 
-    final channel = _Channel();
-    when(() => channel.channelId).thenReturn(0);
-    final me = _Self();
-    when(() => me.session).thenReturn(1);
-    when(() => me.name).thenReturn('Me');
-    when(() => me.channel).thenReturn(channel);
-    final crypt = _Crypt();
-    when(() => crypt.key).thenReturn(Uint8List(16));
-    when(() => crypt.clientNonce).thenReturn(Uint8List(16));
-    when(() => crypt.serverNonce).thenReturn(Uint8List(16));
-    when(() => client.self).thenReturn(me);
-    when(() => client.cryptState).thenReturn(crypt);
-    when(() => client.getUsers()).thenReturn({1: me});
-    when(() => client.getChannels()).thenReturn({});
-    when(
-      () => engine.initializeAudio(
-        host: any(named: 'host'),
-        port: any(named: 'port'),
-        key: any(named: 'key'),
-        encryptNonce: any(named: 'encryptNonce'),
-        decryptNonce: any(named: 'decryptNonce'),
-      ),
-    ).thenAnswer((_) async {});
-    var muted = false;
-    when(
-      () => engine.setMicMuted(muted: any(named: 'muted')),
-    ).thenAnswer((call) => muted = call.namedArguments[#muted] as bool);
-
-    await mumble.connect(
-      MumbleServer(
-        id: '1',
-        name: 'Test',
-        host: 'localhost',
-        port: 64738,
-        username: 'Me',
-      ),
-    );
-    final listener =
-        verify(() => me.add(captureAny())).captured.first
-            as dumble.UserListener;
+    await connect();
     void serverAnswers() {
       final changes = _Changes();
       when(() => changes.selfMute).thenReturn(true);
@@ -201,6 +209,98 @@ void main() {
 
     mumble.toggleDeafen();
     expect(muted, isTrue);
+  });
+
+  group('push to mute', () {
+    var now = DateTime(2026);
+
+    Future<void> press(Duration held) async {
+      mumble.pressMuteButton();
+      now = now.add(held);
+      mumble.releaseMuteButton();
+    }
+
+    setUp(() => now = DateTime(2026));
+
+    Future<void> connectedIn(TransmissionMode mode) async {
+      await start();
+      mumble.clockNow = () => now;
+      await connect();
+      await mumble.setTransmissionMode(mode);
+    }
+
+    test(
+      'holding the button silences you for as long as you hold it',
+      () async {
+        await connectedIn(TransmissionMode.continuous);
+
+        mumble.pressMuteButton();
+        expect(muted, isTrue);
+        expect(mumble.isPushMuted, isTrue);
+
+        now = now.add(const Duration(seconds: 2));
+        mumble.releaseMuteButton();
+        expect(muted, isFalse);
+        expect(mumble.isPushMuted, isFalse);
+        // The others never saw you muted
+        verifyNever(() => me.setSelfMute(mute: any(named: 'mute')));
+      },
+    );
+
+    test('a short tap mutes you until the next tap', () async {
+      await connectedIn(TransmissionMode.voiceActivity);
+
+      await press(const Duration(milliseconds: 120));
+      verify(() => me.setSelfMute(mute: true)).called(1);
+      expect(mumble.isPushMuted, isFalse);
+      // The microphone stays shut while the server has not answered
+      expect(muted, isTrue);
+    });
+
+    test('a press while muted unmutes, and letting go does no more', () async {
+      await connectedIn(TransmissionMode.continuous);
+      when(() => me.selfMute).thenReturn(true);
+
+      await press(const Duration(seconds: 1));
+      verify(() => me.setSelfMute(mute: false)).called(1);
+      verifyNever(() => me.setSelfMute(mute: true));
+      expect(mumble.isPushMuted, isFalse);
+    });
+
+    test('the talk key and the floating button do the same', () async {
+      await connectedIn(TransmissionMode.continuous);
+
+      await mumble.startPushToTalk();
+      expect(muted, isTrue);
+      await mumble.stopPushToTalk();
+      expect(muted, isFalse);
+      verifyNever(() => engine.setPtt(active: any(named: 'active')));
+
+      // Where you hold to talk, it still opens the microphone
+      await mumble.setTransmissionMode(TransmissionMode.pushToTalk);
+      await mumble.startPushToTalk();
+      expect(mumble.isPushMuted, isFalse);
+      verify(() => engine.setPtt(active: true)).called(1);
+    });
+
+    test('changing the mode lets go of a held mute', () async {
+      await connectedIn(TransmissionMode.continuous);
+
+      mumble.pressMuteButton();
+      expect(muted, isTrue);
+      await mumble.setTransmissionMode(TransmissionMode.pushToTalk);
+      expect(mumble.isPushMuted, isFalse);
+      expect(muted, isFalse);
+    });
+
+    test('nothing happens without a connection', () async {
+      await start();
+      await mumble.setTransmissionMode(TransmissionMode.continuous);
+
+      mumble.pressMuteButton();
+      expect(mumble.isPushMuted, isFalse);
+      mumble.releaseMuteButton();
+    });
   });
 
   testWidgets('the talk button has nothing to hold in voice mode', (

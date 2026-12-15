@@ -68,6 +68,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   bool _isTransmitting = false;
   // You asked to be muted or deafened and the server has not answered yet
   bool _muteAsked = false;
+  // The microphone is silent while a button or key is held. Only this device
+  // knows: to the others you are not muted.
+  bool _pushMuted = false;
+  // The press on the big button that is still down: when, and whether it
+  // unmuted you (so that letting go does nothing more)
+  DateTime? _muteButtonDownAt;
+  bool _muteButtonUnmuted = false;
   late SettingsService _settings;
   MumbleServer? _currentServer;
   int? _targetChannelId;
@@ -136,8 +143,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   TransmissionMode get transmissionMode => _transmissionMode;
 
   /// In push-to-talk the button says so before the engine does.
-  bool get _selfTalking =>
-      _transmissionMode == TransmissionMode.pushToTalk
+  bool get _selfTalking => _transmissionMode == TransmissionMode.pushToTalk
       ? _isLocalPttActive
       : _isTransmitting;
   double get currentVolume => volumeNotifier.value;
@@ -145,6 +151,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   bool get hasMicPermission => true; // For now
   String? get pttErrorMessage => _pttErrorMessage;
+
   /// The saved choice, which only push to talk follows.
   bool get echoCancellationEnabled => _echoCancellationEnabled;
 
@@ -279,6 +286,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _talkingUsers.clear();
     _isTransmitting = false;
     _muteAsked = false;
+    _pushMuted = false;
+    _muteButtonDownAt = null;
+    _muteButtonUnmuted = false;
     _messages.clear();
     _selfSession = null;
     _targetChannelId = null;
@@ -425,6 +435,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _talkingUsers.clear();
       _isTransmitting = false;
       _muteAsked = false;
+      _pushMuted = false;
+      _muteButtonDownAt = null;
+      _muteButtonUnmuted = false;
       _trackedUserListeners.clear();
       _trackedChannelListeners.clear();
       _audioInitialized = false;
@@ -578,6 +591,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     }
   }
 
+  // Nothing of your voice leaves the device while muted, in any mode
+  void _applyMicMuted(dumble.User me) {
+    _rustEngine.setMicMuted(
+      muted: _muteAsked || _pushMuted || _cannotBeHeard(me),
+    );
+  }
+
   static bool _cannotBeHeard(dumble.User user) =>
       user.selfMute == true ||
       user.mute == true ||
@@ -621,10 +641,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     }
     _users[selfFromMap.session] = _mapUser(selfFromMap);
 
-    // Nothing of your voice leaves the device while muted, in any mode
-    _rustEngine.setMicMuted(
-      muted: _muteAsked || _cannotBeHeard(selfFromMap),
-    );
+    _applyMicMuted(selfFromMap);
 
     notifyListeners();
 
@@ -773,6 +790,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   }
 
   Future<void> setTransmissionMode(TransmissionMode mode) async {
+    _setPushMuted(false);
     _transmissionMode = mode;
     _settings.setTransmissionMode(mode);
     notifyListeners();
@@ -800,6 +818,60 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _syncUsers(); // Immediate local sync for snappy UI
   }
 
+  /// Silences the microphone until [stopPushToMute], for a cough or a word to
+  /// someone beside you. Others do not see it as muted.
+  void startPushToMute() => _setPushMuted(true);
+
+  void stopPushToMute() => _setPushMuted(false);
+
+  void _setPushMuted(bool value) {
+    if (_pushMuted == value) return;
+    final client = _dumbleClient;
+    if (value && client == null) return;
+    _pushMuted = value;
+    if (client != null) {
+      final me = client.getUsers()[client.self.session] ?? client.self;
+      _applyMicMuted(me);
+    }
+    notifyListeners();
+  }
+
+  /// How short a press counts as a tap
+  static const muteTapMax = Duration(milliseconds: 300);
+
+  @visibleForTesting
+  DateTime Function() clockNow = DateTime.now;
+
+  /// The big button where the microphone opens by itself. Held, it silences you
+  /// for as long as you hold it. A short tap mutes you until the next tap.
+  void pressMuteButton() {
+    if (isMuted) {
+      // Muted for good: any press unmutes
+      _muteButtonUnmuted = true;
+      toggleMute();
+      return;
+    }
+    _muteButtonUnmuted = false;
+    _muteButtonDownAt = clockNow();
+    startPushToMute();
+  }
+
+  void releaseMuteButton({bool cancelled = false}) {
+    final downAt = _muteButtonDownAt;
+    _muteButtonDownAt = null;
+    if (_muteButtonUnmuted) {
+      _muteButtonUnmuted = false;
+      return;
+    }
+    final wasTap =
+        !cancelled &&
+        downAt != null &&
+        clockNow().difference(downAt) < muteTapMax;
+    // Mute first, so the microphone stays shut when the hold ends
+    if (wasTap) toggleMute();
+    stopPushToMute();
+  }
+
   void toggleDeafen() {
     if (_dumbleClient == null) return;
     final isCurrentlyDeaf = _dumbleClient!.self.selfDeaf ?? false;
@@ -825,6 +897,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   }
 
   bool get isMuted => _dumbleClient?.self.selfMute ?? false;
+  bool get isPushMuted => _pushMuted;
   bool get isDeafened => _dumbleClient?.self.selfDeaf ?? false;
 
   void setComment(String comment) {
@@ -896,6 +969,12 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   }
 
   Future<void> startPushToTalk() async {
+    // The talk key and the floating button silence you where nothing needs
+    // holding to talk
+    if (_transmissionMode != TransmissionMode.pushToTalk) {
+      startPushToMute();
+      return;
+    }
     _pttHoldTimer?.cancel();
     _pttHoldTimer = null;
 
@@ -916,6 +995,10 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   }
 
   Future<void> stopPushToTalk() async {
+    if (_transmissionMode != TransmissionMode.pushToTalk) {
+      stopPushToMute();
+      return;
+    }
     _pttStartTimer?.cancel();
     _pttStartTimer = null;
 

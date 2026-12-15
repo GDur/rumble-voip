@@ -32,14 +32,16 @@ class PushToTalkButton extends StatelessWidget {
       builder: (context, _) {
         final bool isTalking = service.isTalking;
         final bool isSuppressed = service.isSuppressed;
-        final bool isMuted = service.isMuted;
+        final bool isMuted = service.isMuted || service.isPushMuted;
 
-        final isDesktop = !kIsWeb &&
+        final isDesktop =
+            !kIsWeb &&
             (defaultTargetPlatform == TargetPlatform.windows ||
                 defaultTargetPlatform == TargetPlatform.linux ||
                 defaultTargetPlatform == TargetPlatform.macOS);
 
-        // Without push-to-talk there is nothing to hold: tapping mutes
+        // Without push-to-talk there is nothing to hold to talk: holding the
+        // button silences you instead, and a tap mutes you until the next tap
         final mode = service.transmissionMode;
         final holdToTalk = mode == TransmissionMode.pushToTalk;
 
@@ -59,14 +61,15 @@ class PushToTalkButton extends StatelessWidget {
         }
 
         return Listener(
-          onPointerDown: (_) =>
-              holdToTalk ? service.startPushToTalk() : service.toggleMute(),
-          onPointerUp: (_) {
-            if (holdToTalk) service.stopPushToTalk();
-          },
-          onPointerCancel: (_) {
-            if (holdToTalk) service.stopPushToTalk();
-          },
+          onPointerDown: (_) => holdToTalk
+              ? service.startPushToTalk()
+              : service.pressMuteButton(),
+          onPointerUp: (_) => holdToTalk
+              ? service.stopPushToTalk()
+              : service.releaseMuteButton(),
+          onPointerCancel: (_) => holdToTalk
+              ? service.stopPushToTalk()
+              : service.releaseMuteButton(cancelled: true),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             width: width,

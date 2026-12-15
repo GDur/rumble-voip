@@ -115,6 +115,13 @@ class TransmissionPicker extends StatelessWidget {
             if (service.echoCancellationForced) ...[
               const SizedBox(height: 8),
               Text(
+                'Hold the big button to mute while you hold it. Tap it to '
+                'stay muted.',
+                key: const ValueKey('mute-hint'),
+                style: theme.textTheme.muted,
+              ),
+              const SizedBox(height: 8),
+              Text(
                 'Echo cancellation stays on in this mode.',
                 style: theme.textTheme.muted,
               ),
