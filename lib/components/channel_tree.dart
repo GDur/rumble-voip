@@ -61,6 +61,11 @@ class _ChannelTreeState extends State<ChannelTree> {
   // Track flattened list of visible items for keyboard navigation
   final List<dynamic> _visibleItems = [];
 
+  // Which saved server the channels belong to
+  String get _serverId =>
+      Provider.of<MumbleService>(context, listen: false).currentServer?.id ??
+      '';
+
   Set<int> _getVisibleChannelIds(bool hideEmpty) {
     if (!hideEmpty) return widget.channels.map((c) => c.id).toSet();
 
@@ -84,6 +89,13 @@ class _ChannelTreeState extends State<ChannelTree> {
 
     if (widget.self != null) {
       addPath(widget.self!.channelId);
+    }
+
+    // Channels kept in view by choice, such as an AFK channel
+    final known = widget.channels.map((c) => c.id).toSet();
+    final settings = Provider.of<SettingsService>(context, listen: false);
+    for (final id in settings.alwaysShownChannels(_serverId)) {
+      if (known.contains(id)) addPath(id);
     }
 
     return result;
@@ -634,6 +646,20 @@ class _ChannelTreeState extends State<ChannelTree> {
                 ),
               ),
             ),
+            if (!isRoot &&
+                Provider.of<SettingsService>(context, listen: false)
+                    .isChannelAlwaysShown(_serverId, channel.id)) ...[
+              const SizedBox(width: 4),
+              RumbleTooltip(
+                message: 'Kept visible when empty',
+                child: Icon(
+                  LucideIcons.pin,
+                  key: ValueKey('pinned-${channel.id}'),
+                  size: 12,
+                  color: theme.colorScheme.mutedForeground,
+                ),
+              ),
+            ],
             if (userCount > 0 || isRoot) ...[
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
@@ -710,26 +736,59 @@ class _ChannelTreeState extends State<ChannelTree> {
       ),
     );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (isTouch)
-          // Selected by a tap, not on touch-down, so scrolling selects nothing
-          GestureDetector(
+    final tappable = isTouch
+        // Selected by a tap, not on touch-down, so scrolling selects nothing
+        ? GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _selectChannel(channel),
             child: row,
           )
-        else
-          Listener(
+        : Listener(
             onPointerDown: (_) => _selectChannel(channel),
             child: GestureDetector(
               onDoubleTap: () => _onEnterChannel(channel),
               behavior: HitTestBehavior.opaque,
               child: row,
             ),
-          ),
+          );
+
+    // Held or right-clicked: keep this channel in view while it is empty. The
+    // menu is outside the taps, which it would otherwise take for itself.
+    final settings = Provider.of<SettingsService>(context, listen: false);
+    final alwaysShown = settings.isChannelAlwaysShown(_serverId, channel.id);
+    final withMenu = isRoot
+        ? tappable
+        : ShadContextMenuRegion(
+            tapEnabled: false,
+            longPressEnabled: true,
+            items: [
+              _buildUserContextMenuItem(
+                context,
+                onPressed: () => settings.setChannelAlwaysShown(
+                  _serverId,
+                  channel.id,
+                  !alwaysShown,
+                ),
+                leading: Icon(
+                  alwaysShown ? LucideIcons.pinOff : LucideIcons.pin,
+                  size: 16,
+                ),
+                label: alwaysShown
+                    ? 'Stop keeping visible'
+                    : 'Keep visible when empty',
+                tooltip:
+                    'Shows this channel even when empty channels are hidden, '
+                    'such as an AFK channel.',
+              ),
+            ],
+            child: tappable,
+          );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        withMenu,
         if (expanded) ...[
           ...usersInChannel.map((u) => _buildUserItem(context, u, depth)),
           ...subChannels.map(

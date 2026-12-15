@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -207,6 +208,96 @@ void main() {
     }
 
     final joinGames = find.byKey(const ValueKey('join-1'));
+
+    const afk = MumbleChannel(
+      id: 2,
+      name: 'AFK',
+      parentId: 0,
+      position: 2,
+      isEnterRestricted: false,
+    );
+
+    Future<void> pumpWithAfk(WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ShadApp(
+          home: MultiProvider(
+            providers: [
+              ChangeNotifierProvider.value(value: settingsService),
+              ChangeNotifierProvider.value(value: mumbleService),
+            ],
+            child: Scaffold(
+              body: ChannelTree(
+                channels: const [lobby, games, afk],
+                users: const [me],
+                talkingUsers: const {},
+                self: me,
+                hasMicPermission: true,
+                onChannelTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a chosen channel stays in view while empty ones hide', (
+      tester,
+    ) async {
+      await settingsService.setHideEmptyChannels(true);
+      await pumpWithAfk(tester);
+      expect(find.text('Games'), findsNothing);
+      expect(find.text('AFK'), findsNothing);
+
+      await settingsService.setChannelAlwaysShown('', afk.id, true);
+      await tester.pumpAndSettle();
+      expect(find.text('AFK'), findsOneWidget);
+      expect(find.text('Games'), findsNothing);
+      expect(find.byKey(const ValueKey('pinned-2')), findsOneWidget);
+
+      // Kept per server, and across restarts
+      expect(settingsService.alwaysShownChannels('another server'), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(SettingsService(prefs).alwaysShownChannels(''), {afk.id});
+
+      // Held on the channel, the menu takes it back
+      await tester.longPress(find.text('AFK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stop keeping visible'));
+      await tester.pumpAndSettle();
+      expect(find.text('AFK'), findsNothing);
+      expect(settingsService.alwaysShownChannels(''), isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a channel is chosen from its menu', (tester) async {
+      await pumpWithAfk(tester);
+      expect(find.byKey(const ValueKey('pinned-1')), findsNothing);
+
+      await tester.longPress(find.text('Games'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep visible when empty'));
+      await tester.pumpAndSettle();
+      expect(settingsService.isChannelAlwaysShown('', games.id), isTrue);
+      expect(find.byKey(const ValueKey('pinned-1')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('on a desktop the menu opens on a right click', (tester) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      await pumpWithAfk(tester);
+
+      await tester.tap(find.text('AFK'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep visible when empty'));
+      await tester.pumpAndSettle();
+      expect(settingsService.isChannelAlwaysShown('', afk.id), isTrue);
+      expect(tester.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
 
     testWidgets('on a phone one tap selects and shows Join', (tester) async {
       final joined = <int>[];

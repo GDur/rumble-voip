@@ -40,6 +40,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kPlaybackHwBufferMs = 'playback_hw_buffer_ms';
   static const String _kRememberLastChannel = 'remember_last_channel';
   static const String _kHideEmptyChannels = 'hide_empty_channels';
+  static const String _kAlwaysShownChannels = 'always_shown_channels';
   static const String _kPttHoldMs = 'ptt_hold_ms';
   static const String _kPtStartDelayMs = 'ptt_start_delay_ms';
   static const String _kFloatingPttEnabled = 'floating_ptt_enabled';
@@ -70,6 +71,8 @@ class SettingsService extends ChangeNotifier {
   int _playbackHwBufferMs;
   bool _rememberLastChannel;
   bool _hideEmptyChannels;
+  // 'serverId/channelId' of channels that stay in view while empty ones hide
+  final Set<String> _alwaysShownChannels;
   int _pttHoldMs;
   int _pttStartDelayMs;
   bool _floatingPttEnabled;
@@ -106,6 +109,8 @@ class SettingsService extends ChangeNotifier {
       _playbackHwBufferMs = _prefs.getInt(_kPlaybackHwBufferMs) ?? 0,
       _rememberLastChannel = _prefs.getBool(_kRememberLastChannel) ?? true,
       _hideEmptyChannels = _prefs.getBool(_kHideEmptyChannels) ?? false,
+      _alwaysShownChannels = (_prefs.getStringList(_kAlwaysShownChannels) ?? [])
+          .toSet(),
       _pttHoldMs = _prefs.getInt(_kPttHoldMs) ?? 200,
       _pttStartDelayMs = _prefs.getInt(_kPtStartDelayMs) ?? 0,
       _floatingPttEnabled = _prefs.getBool(_kFloatingPttEnabled) ?? false,
@@ -390,6 +395,39 @@ class SettingsService extends ChangeNotifier {
   Future<void> setRememberLastChannel(bool value) async {
     _rememberLastChannel = value;
     await _prefs.setBool(_kRememberLastChannel, value);
+    notifyListeners();
+  }
+
+  static String _channelKey(String serverId, int channelId) =>
+      '$serverId/$channelId';
+
+  bool isChannelAlwaysShown(String serverId, int channelId) =>
+      _alwaysShownChannels.contains(_channelKey(serverId, channelId));
+
+  /// The channels of one server that stay in view while empty ones are hidden,
+  /// such as an AFK channel.
+  Set<int> alwaysShownChannels(String serverId) {
+    final prefix = '$serverId/';
+    return {
+      for (final key in _alwaysShownChannels)
+        if (key.startsWith(prefix)) ?int.tryParse(key.substring(prefix.length)),
+    };
+  }
+
+  Future<void> setChannelAlwaysShown(
+    String serverId,
+    int channelId,
+    bool value,
+  ) async {
+    final key = _channelKey(serverId, channelId);
+    final changed = value
+        ? _alwaysShownChannels.add(key)
+        : _alwaysShownChannels.remove(key);
+    if (!changed) return;
+    await _prefs.setStringList(
+      _kAlwaysShownChannels,
+      _alwaysShownChannels.toList(),
+    );
     notifyListeners();
   }
 
