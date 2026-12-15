@@ -514,6 +514,57 @@ void main() {
       expect(mumble.micDead, isFalse);
     });
 
+    test('is watched again after leaving and joining the server', () async {
+      await connected();
+      when(() => engine.disconnect()).thenAnswer((_) async {});
+      await mumble.disconnect();
+
+      await connect();
+      await silentFor(2000);
+      expect(mumble.micDead, isTrue);
+    });
+
+    testWidgets('the warning line wraps at the largest text on a small phone', (
+      tester,
+    ) async {
+      await start();
+      mumble.clockNow = () => now;
+      await tester.runAsync(connect);
+      await mumble.setTransmissionMode(TransmissionMode.voiceActivity);
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ShadApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: ChangeNotifierProvider.value(
+            value: settings,
+            child: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(12),
+                child: MicWarningStrip(service: mumble),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      events.add(const AudioEvent.audioVolume(0));
+      await tester.pump();
+      now = now.add(const Duration(seconds: 2));
+      events.add(const AudioEvent.audioVolume(0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byKey(const ValueKey('mic-warning')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('turns the on-air button amber and says why', (tester) async {
       await start();
       mumble.clockNow = () => now;

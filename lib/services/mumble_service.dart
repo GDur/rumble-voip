@@ -199,9 +199,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         quiet && clockNow().difference(_micQuietSince!) >= deadMicAfter;
     if (dead == _micDead) return;
     _micDead = dead;
-    _voiceLog.add(
-      'mic ${dead ? 'silent' : 'heard again'} level=$level gain=$_inputGain',
-    );
+    final line =
+        'mic ${dead ? 'silent' : 'heard again'} level=$level gain=$_inputGain';
+    _voiceLog.add(line);
+    // The limit is a first guess: let a false alarm be read from the log
+    debugPrint('MumbleService: $line');
     notifyListeners();
   }
 
