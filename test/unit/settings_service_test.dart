@@ -27,6 +27,13 @@ void main() {
       expect(SettingsService(prefs).echoCancellation, false);
     });
 
+    test('an old "off" from trying echo cancellation out does not stay', () async {
+      SharedPreferences.setMockInitialValues({'echo_cancellation': false});
+      final prefs = await SharedPreferences.getInstance();
+
+      expect(SettingsService(prefs).echoCancellation, true);
+    });
+
     test('never gives a jitter buffer that would silence playback', () async {
       SharedPreferences.setMockInitialValues({'incoming_jitter_buffer_ms': 0});
       final prefs = await SharedPreferences.getInstance();

@@ -44,7 +44,9 @@ class SettingsService extends ChangeNotifier {
   static const String _kPttHoldMs = 'ptt_hold_ms';
   static const String _kPtStartDelayMs = 'ptt_start_delay_ms';
   static const String _kFloatingPttEnabled = 'floating_ptt_enabled';
-  static const String _kEchoCancellation = 'echo_cancellation';
+  // Not 'echo_cancellation': test builds kept an "off" from trying it out under
+  // that name, and echo cancellation is meant to start on
+  static const String _kEchoCancellation = 'echo_cancellation_choice';
   static const String _kTransmissionMode = 'transmission_mode';
   static const String _kVoiceMinLevel = 'voice_min_level_db';
 
