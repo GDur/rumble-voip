@@ -92,6 +92,10 @@ These instructions assume you are using **macOS** on Apple Silicon and have home
 - **Mobile/Tablets(Android, iOs)**: Full voice functionality with hotkey/PTT support.
 - **Desktop (macOS, Linux, Windows)**: Global hotkey activation (Push-to-Talk) is functional across all three desktop platforms.
 
+- **Connection**: Reconnects by itself, falls back to TCP where a network blocks UDP, and asks when a server suddenly shows another certificate.
+- **People and chat**: Volume and mute per person (only for you, remembered), private messages, passwords for locked channels, sounds and notifications.
+- **Hotkeys**: Choose per hotkey whether other apps still get the key (macOS and Windows).
+
 ### Audio Architecture (The "Rumble" Standard)
 To ensure reliable audio on mobile (especially iOS), Rumble uses a custom high-performance audio pipeline:
 - **Persistent Voice Stream**: Unlike other clients that restart the audio session on every PTT press, Rumble keeps a single persistent stream for the entire connection. This prevents server-side packet loss and reduces PTT latency.
