@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -1217537736;
+  int get rustContentHash => -323359884;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -145,6 +145,14 @@ abstract class RustLibApi extends BaseApi {
     required RustAudioEngine that,
     required int sessionId,
     required double volume,
+  });
+
+  void crateApiClientRustAudioEngineStartConnectionTest({
+    required RustAudioEngine that,
+  });
+
+  void crateApiClientRustAudioEngineStopConnectionTest({
+    required RustAudioEngine that,
   });
 
   Future<void> crateApiClientInitApp();
@@ -711,6 +719,69 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiClientRustAudioEngineStartConnectionTest({
+    required RustAudioEngine that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineStartConnectionTestConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiClientRustAudioEngineStartConnectionTestConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_start_connection_test",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiClientRustAudioEngineStopConnectionTest({
+    required RustAudioEngine that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineStopConnectionTestConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientRustAudioEngineStopConnectionTestConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_stop_connection_test",
+        argNames: ["that"],
+      );
+
+  @override
   Future<void> crateApiClientInitApp() {
     return handler.executeNormal(
       NormalTask(
@@ -719,7 +790,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 15,
+            funcId: 17,
             port: port_,
           );
         },
@@ -746,7 +817,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 16,
+            funcId: 18,
             port: port_,
           );
         },
@@ -773,7 +844,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 19,
             port: port_,
           );
         },
@@ -800,7 +871,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 20,
             port: port_,
           );
         },
@@ -827,7 +898,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 21,
             port: port_,
           );
         },
@@ -2061,4 +2132,12 @@ class RustAudioEngineImpl extends RustOpaque implements RustAudioEngine {
     sessionId: sessionId,
     volume: volume,
   );
+
+  /// Records your voice for three seconds instead of sending it, then has the
+  /// server send it back to you alone.
+  void startConnectionTest() => RustLib.instance.api
+      .crateApiClientRustAudioEngineStartConnectionTest(that: this);
+
+  void stopConnectionTest() => RustLib.instance.api
+      .crateApiClientRustAudioEngineStopConnectionTest(that: this);
 }

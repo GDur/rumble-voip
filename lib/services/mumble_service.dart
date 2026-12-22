@@ -5,6 +5,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter/foundation.dart';
 import 'package:rumble/services/background_service.dart';
+import 'package:rumble/services/connection_test.dart';
 import 'package:rumble/services/echo_readout.dart';
 import 'package:rumble/models/certificate.dart';
 import 'package:rumble/models/chat_message.dart';
@@ -248,6 +249,34 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     notifyListeners();
   }
 
+  late final connectionTest = ConnectionTest(
+    startEngine: () => _rustEngine.startConnectionTest(),
+    stopEngine: () => _rustEngine.stopConnectionTest(),
+    micIsSilent: () => _micDead,
+  );
+
+  /// Answers "can others hear me?" with your voice, sent to the server and back.
+  void startConnectionTest() {
+    if (!_isConnected) return;
+    connectionTest.start(_whyNoTest());
+  }
+
+  ConnectionTestState? _whyNoTest() {
+    final me = self;
+    final muted =
+        _pushMuted ||
+        isMuted ||
+        isDeafened ||
+        (me?.isMuted ?? false) ||
+        (me?.isDeafened ?? false);
+    if (muted) return ConnectionTestState.muted;
+    if (isSuppressed) return ConnectionTestState.suppressed;
+    if (_voiceProblem == 'no_microphone') {
+      return ConnectionTestState.noMicrophone;
+    }
+    return null;
+  }
+
   Future<void> restartVoiceProcessing() async {
     _voiceLog.add('restart requested after ${_voiceProblem ?? 'nothing'}');
     _voiceRestartPending = true;
@@ -281,6 +310,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           _watchMicLevel(vol);
         },
         userTalking: (sessionId, isTalking) {
+          // The server sends you your own voice only in a connection test
+          if (sessionId == _selfSession) {
+            if (isTalking) connectionTest.ownVoiceHeard();
+            return;
+          }
           if (isTalking) {
             _talkingUsers.add(sessionId);
           } else {
@@ -522,6 +556,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   Future<void> disconnect() async {
     developer.log('MumbleService: Disconnecting...', name: 'MumbleService');
     echoReadout.close();
+    connectionTest.close();
     try {
       await _dumbleClient?.close();
       _dumbleClient = null;
@@ -706,9 +741,10 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   // Nothing of your voice leaves the device while muted, in any mode
   void _applyMicMuted(dumble.User me) {
-    _rustEngine.setMicMuted(
-      muted: _muteAsked || _pushMuted || _cannotBeHeard(me),
-    );
+    final muted = _muteAsked || _pushMuted || _cannotBeHeard(me);
+    _rustEngine.setMicMuted(muted: muted);
+    // A test of a shut microphone would only tell you that
+    if (muted && connectionTest.running) connectionTest.close();
   }
 
   static bool _cannotBeHeard(dumble.User user) =>
@@ -1097,6 +1133,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       startPushToMute();
       return;
     }
+    // What you have to say now goes before any test
+    if (connectionTest.running) connectionTest.close();
     _pttHoldTimer?.cancel();
     _pttHoldTimer = null;
 
@@ -1147,6 +1185,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   void dispose() {
     _audioEventSubscription?.cancel();
     _deviceTimer?.cancel();
+    connectionTest.dispose();
     _pttStartTimer?.cancel();
     _pttHoldTimer?.cancel();
     _dumbleClient?.close();

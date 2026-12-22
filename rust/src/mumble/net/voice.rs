@@ -87,7 +87,7 @@ impl VoiceChannel {
                         let is_last = audio_packet.is_last();
                         let payload = VoicePacketPayload::Opus(audio_packet.payload().to_vec(), is_last);
                         let voice_packet = VoicePacket::Audio {
-                            target: 0,
+                            target: audio_packet.target(),
                             session_id: None,
                             seq_num: sequence,
                             payload,
@@ -186,6 +186,53 @@ mod tests {
         .expect("the server received nothing");
 
         assert!(!channel.is_finished(), "voice channel stopped");
+        channel.abort();
+    }
+
+    /// The server must be told to send a connection test back to you, and
+    /// what you say next must reach your channel again.
+    #[tokio::test]
+    async fn sends_each_packet_to_its_target() {
+        let server = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let (_cmd_tx, cmd_rx) = mpsc::channel(4);
+        let (network_tx, network_rx) = mpsc::channel(4);
+        let (udp_tx, _udp_rx) = crossbeam_channel::bounded(4);
+        let channel = tokio::spawn(VoiceChannel::run(
+            server.local_addr().unwrap().to_string(),
+            CryptState::new([1; 16], [2; 16], [3; 16]),
+            cmd_rx,
+            network_rx,
+            udp_tx,
+        ));
+        let payload: heapless::Vec<u8, MAX_OPUS_PACKET_SIZE> =
+            heapless::Vec::from_slice(&[7; 40]).unwrap();
+        let test = AudioPacket::new(payload.clone(), false).for_loopback();
+        network_tx.send(test).await.unwrap();
+        network_tx
+            .send(AudioPacket::new(payload, false))
+            .await
+            .unwrap();
+
+        // What the server holds to read what you send
+        let mut crypt = CryptState::new([1; 16], [3; 16], [2; 16]);
+        let mut targets = Vec::new();
+        let mut buf = [0u8; 4096];
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while targets.len() < 2 {
+                let len = server.recv(&mut buf).await.unwrap();
+                let header = buf[..4].try_into().unwrap();
+                let data = &mut buf[4..len];
+                crypt.decrypt(header, data).unwrap();
+                // Pings have another kind than Opus voice
+                if data[0] >> 5 == 4 {
+                    targets.push(data[0] & 0x1F);
+                }
+            }
+        })
+        .await
+        .expect("the server received nothing");
+
+        assert_eq!(targets, [31, 0]);
         channel.abort();
     }
 

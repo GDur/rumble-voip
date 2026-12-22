@@ -1,5 +1,6 @@
 pub mod capture;
 pub mod echo_meter;
+pub mod loopback;
 pub mod playback;
 pub mod user_stream;
 pub mod voice_gate;
@@ -9,6 +10,7 @@ use crate::api::client::AudioEvent;
 use crate::mumble::config::{MumbleConfig, RbConsumer, RbProducer, TransmissionMode};
 use crate::mumble::dsp::capture::CapturePipeline;
 use crate::mumble::dsp::echo_meter::EchoMeter;
+use crate::mumble::dsp::loopback::Loopback;
 use crate::mumble::dsp::playback::PlaybackMixer;
 use crate::mumble::dsp::watchdog::{VoiceStatus, VoiceWatchdog};
 use crossbeam_channel::{select, Receiver, RecvTimeoutError};
@@ -33,15 +35,33 @@ pub const MAX_OPUS_PACKET_SIZE: usize = 1275;
 /// Maximum number of samples in an opus packet (48kHz * 40ms / 1000 = 1920 samples).
 pub const MAX_PACKET_SAMPLES: usize = INTERNAL_SAMPLE_RATE as usize * MAX_PACKET_MS as usize / 1000;
 
+/// The voice target that makes the server send your voice back to you alone.
+pub const SERVER_LOOPBACK: u8 = 31;
+
 #[derive(Debug, Clone)]
 pub struct AudioPacket {
     payload: heapless::Vec<u8, MAX_OPUS_PACKET_SIZE>,
     is_last: bool,
+    /// Who the server passes it on to, 0 for your channel.
+    target: u8,
 }
 
 impl AudioPacket {
     pub fn new(payload: heapless::Vec<u8, MAX_OPUS_PACKET_SIZE>, is_last: bool) -> Self {
-        Self { payload, is_last }
+        Self {
+            payload,
+            is_last,
+            target: 0,
+        }
+    }
+
+    pub fn for_loopback(mut self) -> Self {
+        self.target = SERVER_LOOPBACK;
+        self
+    }
+
+    pub fn target(&self) -> u8 {
+        self.target
     }
 
     pub fn payload(&self) -> &[u8] {
@@ -104,6 +124,7 @@ pub fn spawn_encode_thread(
     restart_generation: Arc<AtomicU32>,
     mut has_input: bool,
     reopened: Receiver<CaptureInput>,
+    test_asked: Arc<AtomicBool>,
 ) {
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
@@ -113,6 +134,7 @@ pub fn spawn_encode_thread(
 
         let mut watchdog = VoiceWatchdog::default();
         let mut meter = EchoMeter::default();
+        let mut loopback = Loopback::default();
         let mut seen_generation = restart_generation.load(Ordering::Relaxed);
 
         loop {
@@ -167,27 +189,52 @@ pub fn spawn_encode_thread(
                 pipeline.push_pcm(&samples);
             }
 
-            let (mode, min_level) = {
+            let (mode, min_level, packet_ms) = {
                 let config = config_arc.lock().unwrap();
                 pipeline.set_encoding(
                     config.outgoing_audio_bitrate,
                     config.outgoing_audio_ms_per_packet,
                 );
-                (config.transmission_mode, config.voice_min_level())
+                (
+                    config.transmission_mode,
+                    config.voice_min_level(),
+                    config.outgoing_audio_ms_per_packet,
+                )
             };
+
+            // The connection test was asked for, or called off (muting does)
+            let muted = mic_muted.load(Ordering::Relaxed);
+            if muted {
+                test_asked.store(false, Ordering::Relaxed);
+            }
+            let asked = test_asked.load(Ordering::Relaxed);
+            if asked && !loopback.active() {
+                loopback.start(Instant::now());
+                pipeline.reset_encoder();
+            } else if !asked && loopback.active() {
+                if let Some(end) = loopback.cancel() {
+                    let _ = network_tx.try_send(end);
+                }
+            }
+
             pipeline.set_voice_min_level(min_level);
-            pipeline.set_voice_activation(mode == TransmissionMode::VoiceActivity);
+            // A test records all there is, speech or not
+            pipeline.set_voice_activation(
+                mode == TransmissionMode::VoiceActivity && !loopback.active(),
+            );
             let wanted = match mode {
                 TransmissionMode::PushToTalk => ptt_active.load(Ordering::Relaxed),
                 TransmissionMode::VoiceActivity | TransmissionMode::Continuous => true,
             };
-            let send_voice = wanted && !mic_muted.load(Ordering::Relaxed);
+            // Nothing of your voice reaches the channel during a test
+            let send_voice = wanted && !muted && !loopback.active();
+            let encode = send_voice || loopback.recording();
 
             // Even if not sending, we still process the capture data to keep AEC
             // synced and consume any pending reference frames. A panic in there
             // must not silently end this thread: rebuild and report instead.
             let processed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                pipeline.process(send_voice, &aec_rx)
+                pipeline.process(encode, &aec_rx)
             }));
             let packets = match processed {
                 Ok(packets) => packets,
@@ -210,7 +257,9 @@ pub fn spawn_encode_thread(
             let count = packets.len();
             let mut sent = 0;
             for packet in packets {
-                if network_tx.try_send(packet).is_ok() {
+                if loopback.recording() {
+                    loopback.record(packet);
+                } else if network_tx.try_send(packet).is_ok() {
                     sent += 1;
                 }
             }
@@ -225,6 +274,17 @@ pub fn spawn_encode_thread(
                     pipeline.reset_encoder();
                 }
                 let _ = event_sink.add(AudioEvent::Transmitting(sending));
+            }
+
+            // After the end of what went to the channel, if any
+            if loopback.active() {
+                let packet_time = Duration::from_millis(u64::from(packet_ms));
+                for packet in loopback.due(Instant::now(), packet_time) {
+                    let _ = network_tx.try_send(packet);
+                }
+                if !loopback.active() {
+                    test_asked.store(false, Ordering::Relaxed);
+                }
             }
 
             let levels = pipeline.take_levels();

@@ -33,6 +33,7 @@ import 'package:hotkey_manager/hotkey_manager.dart';
 import 'package:rumble/components/server_card.dart';
 import 'package:rumble/components/ptt_button.dart';
 import 'package:rumble/components/on_air_ring.dart';
+import 'package:rumble/components/connection_test_strip.dart';
 import 'package:rumble/components/mic_warning_strip.dart';
 import 'package:rumble/components/transmission_picker.dart';
 import 'package:rumble/components/add_server_dialog.dart';
@@ -449,7 +450,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   String? _connectingServerId;
   // Set while logging in again under a new name
-  String? _renamingTo;
+  String? _reconnectingAs;
   final _volumePopoverController = ShadPopoverController();
 
   @override
@@ -756,12 +757,14 @@ class _HomeScreenState extends State<HomeScreen> {
     final servers = Provider.of<ServerProvider>(context, listen: false);
     final previous = service.currentServer;
     // A running login would get both the new name and the way back refused
-    if (previous == null || _renamingTo != null || service.isConnecting) return;
+    if (previous == null || _reconnectingAs != null || service.isConnecting) {
+      return;
+    }
     final channelId = service.self?.channelId;
     final renamed = previous.copyWith(username: name);
 
     service.startRenameCooldown();
-    setState(() => _renamingTo = name);
+    setState(() => _reconnectingAs = name);
     try {
       await service.disconnect();
       final watch = Stopwatch()..start();
@@ -795,7 +798,24 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       await _connectToServer(service, previous, joinChannelId: channelId);
     } finally {
-      if (mounted) setState(() => _renamingTo = null);
+      if (mounted) setState(() => _reconnectingAs = null);
+    }
+  }
+
+  // The same login anew, back into the same channel
+  Future<void> _reconnect() async {
+    final service = Provider.of<MumbleService>(context, listen: false);
+    final server = service.currentServer;
+    if (server == null || _reconnectingAs != null || service.isConnecting) {
+      return;
+    }
+    final channelId = service.self?.channelId;
+    setState(() => _reconnectingAs = server.username);
+    try {
+      await service.disconnect();
+      await _connectToServer(service, server, joinChannelId: channelId);
+    } finally {
+      if (mounted) setState(() => _reconnectingAs = null);
     }
   }
 
@@ -920,8 +940,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: ListenableBuilder(
                 listenable: mumbleService,
                 builder: (context, _) {
-                  if (_renamingTo != null) {
-                    return _buildReconnecting(_renamingTo!);
+                  if (_reconnectingAs != null) {
+                    return _buildReconnecting(_reconnectingAs!);
                   }
                   if (mumbleService.isConnected) {
                     if (isSlim) {
@@ -1023,6 +1043,15 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
           const Spacer(),
+          if (mumbleService.isConnected)
+            RumbleTooltip(
+              message: 'Test: can others hear me?',
+              child: ShadIconButton.ghost(
+                key: const ValueKey('connection-test-button'),
+                icon: const Icon(LucideIcons.radioTower, size: 20),
+                onPressed: mumbleService.startConnectionTest,
+              ),
+            ),
           _buildVolumeControl(mumbleService),
           if (showChatToggle)
             Stack(
@@ -1262,6 +1291,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          ConnectionTestStrip(
+            test: service.connectionTest,
+            onReconnect: _reconnect,
+          ),
           MicWarningStrip(service: service),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

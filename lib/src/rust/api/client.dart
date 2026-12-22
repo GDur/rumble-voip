@@ -58,6 +58,12 @@ abstract class RustAudioEngine implements RustOpaqueInterface {
   Future<void> setPtt({required bool active});
 
   Future<void> setUserVolume({required int sessionId, required double volume});
+
+  /// Records your voice for three seconds instead of sending it, then has the
+  /// server send it back to you alone.
+  void startConnectionTest();
+
+  void stopConnectionTest();
 }
 
 @freezed

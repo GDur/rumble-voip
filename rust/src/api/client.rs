@@ -93,6 +93,8 @@ pub struct RustAudioEngine {
     debug_inject_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     debug_record_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     voice_restart: Arc<std::sync::atomic::AtomicU32>,
+    /// A connection test is wanted or running.
+    connection_test: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl RustAudioEngine {
@@ -114,6 +116,7 @@ impl RustAudioEngine {
             event_sink: Arc::new(std::sync::Mutex::new(None)),
             voice_cmd_tx: Arc::new(Mutex::new(None)),
             voice_restart: Arc::new(std::sync::atomic::AtomicU32::new(0)),
+            connection_test: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             ptt_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             mic_muted: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             current_rms: Arc::new(std::sync::atomic::AtomicU32::new(0.0f32.to_bits())),
@@ -189,6 +192,8 @@ impl RustAudioEngine {
             .copy_from_slice(&decrypt_nonce[..decrypt_nonce.len().min(16)]);
 
         let crypt_state = CryptState::new(key_arr, enc_nonce_arr, dec_nonce_arr);
+        // One left over from an earlier connection must not start by itself
+        self.stop_connection_test();
 
         let (v_tx, v_rx) = tokio::sync::mpsc::channel(32);
         let (network_tx, network_rx) = tokio::sync::mpsc::channel(100);
@@ -306,6 +311,7 @@ impl RustAudioEngine {
             self.voice_restart.clone(),
             has_input,
             capture_rx,
+            self.connection_test.clone(),
         );
 
         crate::mumble::dsp::spawn_decode_thread(
@@ -330,6 +336,7 @@ impl RustAudioEngine {
     }
 
     pub fn disconnect(&self) {
+        self.stop_connection_test();
         // Closes the microphone and the speaker
         self.audio.lock().unwrap().take();
         let v_tx_arc = self.voice_cmd_tx.clone();
@@ -359,6 +366,20 @@ impl RustAudioEngine {
     pub fn set_mic_muted(&self, muted: bool) {
         self.mic_muted
             .store(muted, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Records your voice for three seconds instead of sending it, then has the
+    /// server send it back to you alone.
+    #[frb(sync)]
+    pub fn start_connection_test(&self) {
+        self.connection_test
+            .store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    #[frb(sync)]
+    pub fn stop_connection_test(&self) {
+        self.connection_test
+            .store(false, std::sync::atomic::Ordering::Relaxed);
     }
 
     pub fn set_input_gain(&self, gain: f32) {
