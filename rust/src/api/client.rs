@@ -1,4 +1,5 @@
 use crate::frb_generated::StreamSink;
+pub use crate::mumble::dsp::chime::Chime;
 use crate::mumble::hardware::audio::{self, AudioDevice};
 use crate::mumble::protocol::crypt::CryptState;
 use crossbeam_channel::unbounded;
@@ -90,6 +91,8 @@ pub struct RustAudioEngine {
     /// Where voice from the control connection goes, while connected.
     voice_in:
         Arc<std::sync::Mutex<Option<crossbeam_channel::Sender<crate::mumble::dsp::IncomingAudio>>>>,
+    /// Plays sounds of the app, while connected.
+    chimes: Arc<std::sync::Mutex<Option<crossbeam_channel::Sender<Chime>>>>,
     ptt_active: Arc<std::sync::atomic::AtomicBool>,
     mic_muted: Arc<std::sync::atomic::AtomicBool>,
     current_rms: Arc<std::sync::atomic::AtomicU32>,
@@ -125,6 +128,7 @@ impl RustAudioEngine {
             event_sink: Arc::new(std::sync::Mutex::new(None)),
             voice_cmd_tx: Arc::new(Mutex::new(None)),
             voice_in: Arc::new(std::sync::Mutex::new(None)),
+            chimes: Arc::new(std::sync::Mutex::new(None)),
             voice_restart: Arc::new(std::sync::atomic::AtomicU32::new(0)),
             connection_test: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             ptt_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -334,6 +338,9 @@ impl RustAudioEngine {
             self.connection_test.clone(),
         );
 
+        let (chime_tx, chime_rx) = crossbeam_channel::bounded(8);
+        *self.chimes.lock().unwrap() = Some(chime_tx);
+
         crate::mumble::dsp::spawn_decode_thread(
             prod_out,
             out_notify_rx,
@@ -346,6 +353,7 @@ impl RustAudioEngine {
             debug_record_tx,
             aec_tx,
             playback_rx,
+            chime_rx,
         );
 
         *self.audio.lock().unwrap() = Some(
@@ -360,6 +368,7 @@ impl RustAudioEngine {
         // Closes the microphone and the speaker
         self.audio.lock().unwrap().take();
         self.voice_in.lock().unwrap().take();
+        self.chimes.lock().unwrap().take();
         let v_tx_arc = self.voice_cmd_tx.clone();
         self.runtime.spawn(async move {
             let mut v_guard = v_tx_arc.lock().await;
@@ -469,6 +478,14 @@ impl RustAudioEngine {
     pub fn set_output_volume(&self, volume: f32) {
         self.global_volume
             .store(volume.to_bits(), std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Silent while not connected.
+    #[frb(sync)]
+    pub fn play_chime(&self, chime: Chime) {
+        if let Some(tx) = self.chimes.lock().unwrap().as_ref() {
+            let _ = tx.try_send(chime);
+        }
     }
 
     pub fn set_user_volume(&self, session_id: u32, volume: f32) {

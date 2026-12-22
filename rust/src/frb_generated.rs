@@ -38,7 +38,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.11.1";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 977931876;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1335060462;
 
 // Section: executor
 
@@ -488,6 +488,55 @@ fn wire__crate__api__client__RustAudioEngine_new_impl(
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Result::<_, ()>::Ok(crate::api::client::RustAudioEngine::new())?;
+                Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__client__RustAudioEngine_play_chime_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "RustAudioEngine_play_chime",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RustAudioEngine>,
+            >>::sse_decode(&mut deserializer);
+            let api_chime = <crate::mumble::dsp::chime::Chime>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = Result::<_, ()>::Ok({
+                    crate::api::client::RustAudioEngine::play_chime(&*api_that_guard, api_chime);
+                })?;
                 Ok(output_ok)
             })())
         },
@@ -1463,6 +1512,21 @@ impl SseDecode for bool {
     }
 }
 
+impl SseDecode for crate::mumble::dsp::chime::Chime {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::mumble::dsp::chime::Chime::Joined,
+            1 => crate::mumble::dsp::chime::Chime::Left,
+            2 => crate::mumble::dsp::chime::Chime::Message,
+            3 => crate::mumble::dsp::chime::Chime::SwitchedOff,
+            4 => crate::mumble::dsp::chime::Chime::SwitchedOn,
+            _ => unreachable!("Invalid variant for Chime: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for crate::api::client::EchoReading {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -1766,77 +1830,77 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__client__RustAudioEngine_restart_voice_processing_impl(
+        10 => wire__crate__api__client__RustAudioEngine_restart_voice_processing_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        10 => wire__crate__api__client__RustAudioEngine_set_config_impl(
+        11 => wire__crate__api__client__RustAudioEngine_set_config_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        11 => wire__crate__api__client__RustAudioEngine_set_crypt_keys_impl(
+        12 => wire__crate__api__client__RustAudioEngine_set_crypt_keys_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        12 => wire__crate__api__client__RustAudioEngine_set_decrypt_nonce_impl(
+        13 => wire__crate__api__client__RustAudioEngine_set_decrypt_nonce_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__client__RustAudioEngine_set_echo_cancellation_impl(
+        14 => wire__crate__api__client__RustAudioEngine_set_echo_cancellation_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        14 => wire__crate__api__client__RustAudioEngine_set_input_gain_impl(
+        15 => wire__crate__api__client__RustAudioEngine_set_input_gain_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => wire__crate__api__client__RustAudioEngine_set_output_volume_impl(
+        17 => wire__crate__api__client__RustAudioEngine_set_output_volume_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        17 => wire__crate__api__client__RustAudioEngine_set_ptt_impl(
+        18 => wire__crate__api__client__RustAudioEngine_set_ptt_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        18 => wire__crate__api__client__RustAudioEngine_set_user_volume_impl(
+        19 => wire__crate__api__client__RustAudioEngine_set_user_volume_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        21 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__client__list_audio_input_devices_impl(
+        22 => wire__crate__api__client__init_app_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__client__list_audio_input_devices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__client__list_audio_output_devices_impl(
+        24 => wire__crate__api__client__list_audio_output_devices_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        24 => {
+        25 => {
             wire__crate__api__client__mumble_channel_default_impl(port, ptr, rust_vec_len, data_len)
         }
-        25 => wire__crate__api__client__mumble_user_default_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__client__mumble_user_default_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -1855,17 +1919,18 @@ fn pde_ffi_dispatcher_sync_impl(
             data_len,
         ),
         8 => wire__crate__api__client__RustAudioEngine_new_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__client__RustAudioEngine_set_mic_muted_impl(
+        9 => wire__crate__api__client__RustAudioEngine_play_chime_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__client__RustAudioEngine_set_mic_muted_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__client__RustAudioEngine_start_connection_test_impl(
+        20 => wire__crate__api__client__RustAudioEngine_start_connection_test_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__client__RustAudioEngine_stop_connection_test_impl(
+        21 => wire__crate__api__client__RustAudioEngine_stop_connection_test_impl(
             ptr,
             rust_vec_len,
             data_len,
@@ -1986,6 +2051,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::client::AudioEvent>
     for crate::api::client::AudioEvent
 {
     fn into_into_dart(self) -> crate::api::client::AudioEvent {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::mumble::dsp::chime::Chime {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Joined => 0.into_dart(),
+            Self::Left => 1.into_dart(),
+            Self::Message => 2.into_dart(),
+            Self::SwitchedOff => 3.into_dart(),
+            Self::SwitchedOn => 4.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::mumble::dsp::chime::Chime
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::mumble::dsp::chime::Chime>
+    for crate::mumble::dsp::chime::Chime
+{
+    fn into_into_dart(self) -> crate::mumble::dsp::chime::Chime {
         self
     }
 }
@@ -2251,6 +2340,25 @@ impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self as _).unwrap();
+    }
+}
+
+impl SseEncode for crate::mumble::dsp::chime::Chime {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::mumble::dsp::chime::Chime::Joined => 0,
+                crate::mumble::dsp::chime::Chime::Left => 1,
+                crate::mumble::dsp::chime::Chime::Message => 2,
+                crate::mumble::dsp::chime::Chime::SwitchedOff => 3,
+                crate::mumble::dsp::chime::Chime::SwitchedOn => 4,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
     }
 }
 

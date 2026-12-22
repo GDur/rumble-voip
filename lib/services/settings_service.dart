@@ -36,6 +36,8 @@ class SettingsService extends ChangeNotifier {
   static const String _kIgnoreAccessibility = 'ignore_accessibility';
   static const String _kUserVolumes = 'user_volumes';
   static const String _kMutedUsers = 'muted_users';
+  static const String _kSounds = 'sounds';
+  static const String _kChatNotifications = 'chat_notifications';
   static const String _kServerCertificates = 'server_certificates';
   static const String _kShowVolumeIndicator = 'show_volume_indicator';
   static const String _kOutgoingAudioBitrate = 'outgoing_audio_bitrate';
@@ -397,6 +399,22 @@ class SettingsService extends ChangeNotifier {
         _addressOf(server): fingerprints.toList(),
       }),
     );
+  }
+
+  /// Short sounds when people come and go, for messages and for muting
+  bool get sounds => _prefs.getBool(_kSounds) ?? true;
+
+  Future<void> setSounds(bool value) async {
+    await _prefs.setBool(_kSounds, value);
+    notifyListeners();
+  }
+
+  /// Tell about messages while Rumble is not in front
+  bool get chatNotifications => _prefs.getBool(_kChatNotifications) ?? true;
+
+  Future<void> setChatNotifications(bool value) async {
+    await _prefs.setBool(_kChatNotifications, value);
+    notifyListeners();
   }
 
   /// People you do not want to hear, by name

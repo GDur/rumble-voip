@@ -5,6 +5,7 @@
 
 import '../frb_generated.dart';
 import '../mumble/config.dart';
+import '../mumble/dsp/chime.dart';
 import '../mumble/hardware/audio.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
@@ -51,6 +52,9 @@ abstract class RustAudioEngine implements RustOpaqueInterface {
 
   factory RustAudioEngine() =>
       RustLib.instance.api.crateApiClientRustAudioEngineNew();
+
+  /// Silent while not connected.
+  void playChime({required Chime chime});
 
   /// Rebuilds the capture processing (echo canceller, noise suppression,
   /// encoder) without reconnecting.

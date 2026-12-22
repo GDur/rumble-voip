@@ -1,6 +1,7 @@
 import AVFoundation
 import Cocoa
 import FlutterMacOS
+import UserNotifications
 import window_manager
 
 class MainFlutterWindow: NSWindow {
@@ -33,6 +34,30 @@ class MainFlutterWindow: NSWindow {
         AVCaptureDevice.requestAccess(for: .audio) { granted in
           DispatchQueue.main.async { result(granted) }
         }
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+
+    // The newest chat message, while another app is in front
+    let notifications = FlutterMethodChannel(name: "com.rumble.app/notifications", binaryMessenger: flutterViewController.engine.binaryMessenger)
+    notifications.setMethodCallHandler { (call, result) in
+      let center = UNUserNotificationCenter.current()
+      if call.method == "show", let message = call.arguments as? [String: String] {
+        // The Dock icon jumps once, also for those who allow no notifications
+        NSApp.requestUserAttention(.informationalRequest)
+        // Asks only the first time
+        center.requestAuthorization(options: [.alert]) { granted, _ in
+          guard granted else { return }
+          let content = UNMutableNotificationContent()
+          content.title = message["title"] ?? ""
+          content.body = message["body"] ?? ""
+          center.add(UNNotificationRequest(identifier: "chat", content: content, trigger: nil))
+        }
+        result(nil)
+      } else if call.method == "clear" {
+        center.removeDeliveredNotifications(withIdentifiers: ["chat"])
+        result(nil)
       } else {
         result(FlutterMethodNotImplemented)
       }

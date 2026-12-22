@@ -27,6 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/utils/user_text_scaler.dart';
 import 'package:rumble/services/certificate_service.dart';
+import 'package:rumble/services/chat_alert.dart';
 import 'package:rumble/services/hotkey_service.dart';
 import 'package:rumble/services/overlay_ptt_service.dart';
 import 'package:rumble/overlay/overlay_main.dart' show runOverlayApp;
@@ -45,6 +46,7 @@ import 'package:rumble/components/permission_banner.dart';
 import 'package:rumble/components/hotkey_recorder.dart';
 import 'package:rumble/components/chat_view.dart';
 import 'package:rumble/components/voice_problem_banner.dart';
+import 'package:rumble/models/chat_message.dart';
 import 'package:rumble/models/hotkey_action.dart';
 import 'package:rumble/services/connectivity_service.dart';
 import 'package:rumble/src/rust/frb_generated.dart';
@@ -473,6 +475,10 @@ class _HomeScreenState extends State<HomeScreen> {
       mumbleService.addListener(_handlePttWarning);
       mumbleService.addListener(_showConnectionNotice);
       mumbleService.addListener(_askForChannelPassword);
+      mumbleService.onMessageReceived = _tellAboutMessage;
+      _appLifecycle = AppLifecycleListener(
+        onResume: () => ChatAlert.clear(mumbleService.currentServer?.name),
+      );
       _connectivity = Provider.of<ConnectivityService>(context, listen: false)
         ..addListener(_handleNetworkChange);
 
@@ -486,7 +492,20 @@ class _HomeScreenState extends State<HomeScreen> {
     _removePttListener();
     _removeHotkeyListener();
     _connectivity?.removeListener(_handleNetworkChange);
+    _appLifecycle?.dispose();
     super.dispose();
+  }
+
+  AppLifecycleListener? _appLifecycle;
+
+  void _tellAboutMessage(ChatMessage message) {
+    if (!mounted) return;
+    final settings = Provider.of<SettingsService>(context, listen: false);
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!settings.chatNotifications || state == AppLifecycleState.resumed) {
+      return;
+    }
+    ChatAlert.show(message);
   }
 
   void _removePttListener() {

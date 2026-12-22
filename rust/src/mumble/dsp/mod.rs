@@ -1,4 +1,5 @@
 pub mod capture;
+pub mod chime;
 pub mod echo_meter;
 pub mod loopback;
 pub mod playback;
@@ -344,6 +345,7 @@ pub fn spawn_decode_thread(
     debug_record_tx: Arc<tokio::sync::Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     aec_tx: crossbeam_channel::Sender<[f32; INTERNAL_FRAME_SIZE]>,
     reopened: Receiver<PlaybackOutput>,
+    chime_rx: Receiver<chime::Chime>,
 ) {
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
@@ -390,6 +392,10 @@ pub fn spawn_decode_thread(
                     } else {
                         break;
                     }
+                }
+                recv(chime_rx) -> msg => {
+                    let Ok(chime) = msg else { break };
+                    mixer.chimes.start(chime);
                 }
                 recv(reopened) -> msg => {
                     let Ok(new) = msg else { break };
