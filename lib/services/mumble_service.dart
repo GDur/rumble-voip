@@ -496,7 +496,10 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _muteButtonDownAt = null;
     _muteButtonUnmuted = false;
     // You are still in the same conversation after a broken connection
-    if (back == null) _messages.clear();
+    if (back == null) {
+      _messages.clear();
+      _privateChat = null;
+    }
     _selfSession = null;
     _targetChannelId = null;
     _trackedUserListeners.clear();
@@ -866,6 +869,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         content: HtmlUtils.sanitizeMumbleHtml(message.message),
         timestamp: DateTime.now(),
         isSelf: message.actor?.session == _selfSession,
+        sender: _users[message.actor?.session],
         isPrivate:
             message.clients.isNotEmpty &&
             message.channels.isEmpty &&
@@ -1119,9 +1123,38 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     }
   }
 
-  void sendTextMessage(String message) {
-    if (_dumbleClient == null) return;
-    final currentChannel = _dumbleClient!.self.channel;
+  MumbleUser? _privateChat;
+
+  /// Who alone gets what you write. Null while you write to the channel. Stays
+  /// when that person leaves, so nothing private ends up in the channel.
+  MumbleUser? get privateChat => _privateChat;
+
+  /// That person as they are here now, null once they are gone
+  MumbleUser? get privateChatPartner {
+    final chosen = _privateChat;
+    if (chosen == null) return null;
+    for (final user in _users.values) {
+      // Numbers and free names are given to others, a registration is not
+      final same = chosen.userId != null
+          ? user.userId == chosen.userId
+          : user.session == chosen.session && user.name == chosen.name;
+      if (same) return user;
+    }
+    return null;
+  }
+
+  void writeTo(MumbleUser? person) {
+    _privateChat = person;
+    notifyListeners();
+  }
+
+  /// False if it could not be sent, as nobody is there to get it
+  bool sendTextMessage(String message) {
+    if (_dumbleClient == null) return false;
+    final partner = privateChatPartner;
+    if (_privateChat != null && partner == null) return false;
+    final recipient = _dumbleClient!.getUsers()[partner?.session];
+    if (partner != null && recipient == null) return false;
 
     // First convert markdown to HTML
     final html = HtmlUtils.markdownToHtml(message);
@@ -1132,7 +1165,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _dumbleClient!.sendMessage(
       message: dumble.OutgoingTextMessage(
         message: sanitizedMessage,
-        channels: [currentChannel],
+        clients: recipient == null ? null : [recipient],
+        channels: recipient == null ? [_dumbleClient!.self.channel] : null,
       ),
     );
 
@@ -1142,9 +1176,12 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         content: sanitizedMessage,
         timestamp: DateTime.now(),
         isSelf: true,
+        isPrivate: partner != null,
+        recipientName: partner?.name,
       ),
     );
     notifyListeners();
+    return true;
   }
 
   void setPtt(bool active) {
@@ -1453,7 +1490,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   }
 
   void clearPttErrorMessage() => _pttErrorMessage = null;
-  void sendMessage(String message) => sendTextMessage(message);
+  bool sendMessage(String message) => sendTextMessage(message);
 
   @override
   void dispose() {

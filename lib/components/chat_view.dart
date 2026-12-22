@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:rumble/utils/layout_constants.dart';
 import 'package:provider/provider.dart';
 import 'package:rumble/services/mumble_service.dart';
+import 'package:rumble/src/rust/api/client.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:pasteboard/pasteboard.dart';
@@ -31,6 +32,7 @@ class _ChatViewState extends State<ChatView> {
   bool _shouldAutoScroll = true;
   bool _isAutoScrolling = false;
   int _lastMessageCount = 0;
+  MumbleUser? _writingTo;
 
   @override
   void initState() {
@@ -40,6 +42,7 @@ class _ChatViewState extends State<ChatView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final mumbleService = context.read<MumbleService>();
       _lastMessageCount = mumbleService.messages.length;
+      _writingTo = mumbleService.privateChat;
       mumbleService.clearUnreadCount();
       mumbleService.addListener(_onMessagesUpdated);
       _focusNode.onKeyEvent = _onKeyEvent;
@@ -79,6 +82,11 @@ class _ChatViewState extends State<ChatView> {
     final mumbleService = context.read<MumbleService>();
     final newCount = mumbleService.messages.length;
 
+    if (mumbleService.privateChat != _writingTo) {
+      _writingTo = mumbleService.privateChat;
+      _focusNode.requestFocus();
+    }
+
     // Only act if messages were actually added
     if (newCount > _lastMessageCount) {
       _lastMessageCount = newCount;
@@ -91,8 +99,8 @@ class _ChatViewState extends State<ChatView> {
 
   void _sendMessage() {
     final text = _controller.text.trim();
-    if (text.isNotEmpty) {
-      context.read<MumbleService>().sendMessage(text);
+    // Kept if nobody is there to get it
+    if (text.isNotEmpty && context.read<MumbleService>().sendMessage(text)) {
       _controller.clear();
       _scrollToBottom();
     }
@@ -206,10 +214,46 @@ class _ChatViewState extends State<ChatView> {
     return KeyEventResult.ignored;
   }
 
+  static Color _privateColor(ShadThemeData theme) =>
+      theme.brightness == Brightness.dark
+      ? const Color(0xFFF2C14E)
+      : const Color(0xFF8A5A00);
+
+  // Says all the time that you are not writing to the channel
+  Widget _buildPrivateStrip(MumbleService service, MumbleUser person) {
+    final theme = ShadTheme.of(context);
+    final color = _privateColor(theme);
+    final gone = service.privateChatPartner == null;
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 12, top: 4),
+      child: Row(
+        children: [
+          Icon(LucideIcons.lock, size: 14, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              gone
+                  ? '${person.name} is not here any more'
+                  : 'Only ${person.name} can read this',
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.small.copyWith(color: color),
+            ),
+          ),
+          ShadButton.ghost(
+            size: ShadButtonSize.sm,
+            onPressed: () => service.writeTo(null),
+            child: const Text('Back to channel'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = ShadTheme.of(context);
     final mumbleService = context.watch<MumbleService>();
+    final privateChat = mumbleService.privateChat;
     final messages = mumbleService.messages;
     final isSlim = LayoutConstants.isSlim(context);
 
@@ -329,10 +373,8 @@ class _ChatViewState extends State<ChatView> {
                               ),
                             );
                           }
-                          final privateColor =
-                              theme.brightness == Brightness.dark
-                              ? const Color(0xFFF2C14E)
-                              : const Color(0xFF8A5A00);
+                          final privateColor = _privateColor(theme);
+                          final sender = msg.sender;
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: Column(
@@ -428,7 +470,11 @@ class _ChatViewState extends State<ChatView> {
                                                     const SizedBox(width: 4),
                                                     Flexible(
                                                       child: Text(
-                                                        'Private message',
+                                                        msg.recipientName ==
+                                                                null
+                                                            ? 'Private message'
+                                                            : 'Private message to '
+                                                                  '${msg.recipientName}',
                                                         style: theme
                                                             .textTheme
                                                             .small
@@ -442,6 +488,23 @@ class _ChatViewState extends State<ChatView> {
                                                             ),
                                                       ),
                                                     ),
+                                                    if (sender != null &&
+                                                        !msg.isSelf) ...[
+                                                      const SizedBox(width: 8),
+                                                      ShadButton.link(
+                                                        height: 20,
+                                                        padding:
+                                                            EdgeInsets.zero,
+                                                        onPressed: () =>
+                                                            mumbleService
+                                                                .writeTo(
+                                                                  sender,
+                                                                ),
+                                                        child: const Text(
+                                                          'Reply',
+                                                        ),
+                                                      ),
+                                                    ],
                                                   ],
                                                 ),
                                               ),
@@ -574,6 +637,8 @@ class _ChatViewState extends State<ChatView> {
                 ],
               ),
             ),
+            if (privateChat != null)
+              _buildPrivateStrip(mumbleService, privateChat),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -608,7 +673,11 @@ class _ChatViewState extends State<ChatView> {
                       minLines: 1,
                       maxLines: 5,
                       keyboardType: TextInputType.multiline,
-                      placeholder: const Text('Type a message...'),
+                      placeholder: Text(
+                        privateChat == null
+                            ? 'Type a message...'
+                            : 'Message to ${privateChat.name} only...',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -628,7 +697,8 @@ class _ChatViewState extends State<ChatView> {
           Positioned(
             left: 0,
             right: 0,
-            bottom: 84, // Anchored closer to the input area
+            // Anchored closer to the input area, above the strip there
+            bottom: privateChat == null ? 84 : 124,
             child: Center(
               child: PushToTalkButton(
                 service: mumbleService,

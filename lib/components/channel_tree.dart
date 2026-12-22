@@ -31,6 +31,8 @@ class ChannelTree extends StatefulWidget {
   final Function(MumbleChannel) onChannelTap;
   // Without it there is no "Change Username" in the own menu
   final ValueChanged<String>? onChangeUsername;
+  // Without it there is no "Send Private Message" in the menu of others
+  final ValueChanged<MumbleUser>? onPrivateMessage;
 
   const ChannelTree({
     super.key,
@@ -41,6 +43,7 @@ class ChannelTree extends StatefulWidget {
     required this.hasMicPermission,
     required this.onChannelTap,
     this.onChangeUsername,
+    this.onPrivateMessage,
   });
 
   @override
@@ -1106,6 +1109,14 @@ class _ChannelTreeState extends State<ChannelTree> {
 
     if (!isMe) {
       contextMenuItems.addAll([
+        if (widget.onPrivateMessage case final write?)
+          _buildUserContextMenuItem(
+            context,
+            onPressed: () => write(u),
+            leading: const Icon(LucideIcons.messageSquareLock, size: 16),
+            label: 'Send Private Message',
+            tooltip: 'Only this person can read it.',
+          ),
         _buildUserContextMenuItem(
           context,
           onPressed: () => mumbleService.setMutedForMe(u, !isMutedForMe),

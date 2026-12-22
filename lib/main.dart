@@ -1048,6 +1048,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         hasMicPermission: mumbleService.hasMicPermission,
                         onChannelTap: (c) => mumbleService.joinChannel(c.id),
                         onChangeUsername: _changeUsername,
+                        onPrivateMessage: (user) {
+                          mumbleService.writeTo(user);
+                          _showChatSheet(context, mumbleService);
+                        },
                       );
                     }
                     return ShadResizablePanelGroup(
@@ -1066,6 +1070,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             onChannelTap: (c) =>
                                 mumbleService.joinChannel(c.id),
                             onChangeUsername: _changeUsername,
+                            onPrivateMessage: mumbleService.writeTo,
                           ),
                         ),
                         ShadResizablePanel(
