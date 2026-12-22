@@ -34,6 +34,11 @@ impl UserVoiceStream {
         self.volume_multiplier = volume;
     }
 
+    #[cfg(test)]
+    pub fn volume(&self) -> f32 {
+        self.volume_multiplier
+    }
+
     pub fn set_talking(&mut self, is_talking: bool) {
         self.is_talking = is_talking;
     }

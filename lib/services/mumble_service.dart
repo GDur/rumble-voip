@@ -764,6 +764,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     connectionTest.close();
     try {
       _voiceTunnel = null;
+      _appliedVolumes.clear();
       await _dumbleClient?.close();
       _dumbleClient = null;
       await _rustEngine.disconnect();
@@ -1001,6 +1002,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _users[selfFromMap.session] = _mapUser(selfFromMap);
 
     _applyMicMuted(selfFromMap);
+    _applyUserVolumes();
 
     notifyListeners();
 
@@ -1144,8 +1146,45 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _rustEngine.setOutputVolume(volume: volume);
   }
 
-  void setUserVolume(int sessionId, double volume) {
-    _rustEngine.setUserVolume(sessionId: sessionId, volume: volume);
+  /// How loud you want to hear someone. Only for you, and remembered.
+  void setUserVolume(MumbleUser user, double volume) {
+    _settings.setUserVolume(user.name, volume);
+    // Whoever touches the slider wants to hear a difference
+    _settings.setUserMuted(user.name, false);
+    _applyUserVolumes();
+    notifyListeners();
+  }
+
+  bool isMutedForMe(MumbleUser user) => _settings.isUserMuted(user.name);
+
+  /// Silences someone only for you. They do not notice.
+  void setMutedForMe(MumbleUser user, bool muted) {
+    _settings.setUserMuted(user.name, muted);
+    _applyUserVolumes();
+    notifyListeners();
+  }
+
+  // What the engine was told, for each session that is not at full volume
+  final Map<int, double> _appliedVolumes = {};
+
+  void _applyUserVolumes() {
+    // The engine takes them only once it runs
+    if (!_micWatched) return;
+    // The server gives the number of someone who left to the next who joins
+    _appliedVolumes.removeWhere((session, volume) {
+      if (_users.containsKey(session)) return false;
+      if (volume != 1.0) {
+        _rustEngine.setUserVolume(sessionId: session, volume: 1.0);
+      }
+      return true;
+    });
+    for (final user in _users.values) {
+      if (user.session == _selfSession) continue;
+      final volume = isMutedForMe(user) ? 0.0 : getUserVolume(user);
+      if (volume == (_appliedVolumes[user.session] ?? 1.0)) continue;
+      _appliedVolumes[user.session] = volume;
+      _rustEngine.setUserVolume(sessionId: user.session, volume: volume);
+    }
   }
 
   Future<void> setTransmissionMode(TransmissionMode mode) async {

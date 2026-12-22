@@ -358,9 +358,7 @@ pub fn spawn_decode_thread(
             select! {
                 recv(vol_cmd_rx) -> msg => {
                     if let Ok((sid, vol)) = msg {
-                        if let Some(user) = mixer.get_user_mut(sid) {
-                            user.set_volume(vol);
-                        }
+                        mixer.set_user_volume(sid, vol);
                     }
                 }
                 recv(udp_rx) -> msg => {

@@ -359,5 +359,58 @@ void main() {
       expect(joinGames, findsNothing);
       debugDefaultTargetPlatformOverride = null;
     });
+
+    testWidgets('mutes one person from their menu, and shows it', (
+      tester,
+    ) async {
+      const friend = MumbleUser(
+        session: 101,
+        name: 'Friend',
+        channelId: 0,
+        isTalking: false,
+        isMuted: false,
+        isDeafened: false,
+        isSuppressed: false,
+        isRegistered: false,
+      );
+      final service = (await tester.runAsync(
+        () => startedService(MockRustAudioEngine(), settings: settingsService),
+      ))!;
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        ShadApp(
+          home: MultiProvider(
+            providers: [
+              ChangeNotifierProvider.value(value: settingsService),
+              ChangeNotifierProvider.value(value: service),
+            ],
+            child: Scaffold(
+              body: ChannelTree(
+                channels: const [lobby],
+                users: const [me, friend],
+                talkingUsers: const {},
+                self: me,
+                hasMicPermission: true,
+                onChannelTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final mutedIcon = find.byIcon(LucideIcons.volumeX);
+      Future<void> choose(String item) async {
+        await tester.tap(find.text('Friend'), buttons: kSecondaryButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(item));
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Mute for me');
+      expect(settingsService.isUserMuted('Friend'), isTrue);
+      expect(mutedIcon, findsOneWidget);
+      await choose('Unmute for me');
+      expect(settingsService.isUserMuted('Friend'), isFalse);
+      expect(mutedIcon, findsNothing);
+    });
   });
 }

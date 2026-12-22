@@ -59,6 +59,12 @@ Future<MumbleService> startedService(
     ),
   ).thenAnswer((_) async {});
   when(() => engine.disconnect()).thenAnswer((_) async {});
+  when(
+    () => engine.setUserVolume(
+      sessionId: any(named: 'sessionId'),
+      volume: any(named: 'volume'),
+    ),
+  ).thenAnswer((_) async {});
   when(() => devices.listInputDevices()).thenAnswer((_) async => []);
   when(() => devices.listOutputDevices()).thenAnswer((_) async => []);
 

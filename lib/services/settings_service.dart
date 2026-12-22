@@ -33,6 +33,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kOutputVolume = 'output_volume';
   static const String _kIgnoreAccessibility = 'ignore_accessibility';
   static const String _kUserVolumes = 'user_volumes';
+  static const String _kMutedUsers = 'muted_users';
   static const String _kShowVolumeIndicator = 'show_volume_indicator';
   static const String _kOutgoingAudioBitrate = 'outgoing_audio_bitrate';
   static const String _kOutgoingAudioMsPerPacket = 'outgoing_audio_ms_per_packet';
@@ -67,6 +68,7 @@ class SettingsService extends ChangeNotifier {
   bool _ignoreAccessibility;
   bool _showVolumeIndicator;
   final Map<String, double> _userVolumes;
+  final Set<String> _mutedUsers;
   int _outgoingAudioBitrate;
   int _outgoingAudioMsPerPacket;
   int _incomingJitterBufferMs;
@@ -117,19 +119,17 @@ class SettingsService extends ChangeNotifier {
       _pttStartDelayMs = _prefs.getInt(_kPtStartDelayMs) ?? 0,
       _floatingPttEnabled = _prefs.getBool(_kFloatingPttEnabled) ?? false,
       _hotkeyBindings = [],
-      _userVolumes = {} {
+      _userVolumes = {},
+      _mutedUsers = {...?_prefs.getStringList(_kMutedUsers)} {
     // Load user volumes
     final List<String>? userVols = _prefs.getStringList(_kUserVolumes);
     if (userVols != null) {
       for (final s in userVols) {
-        final parts = s.split(':');
-        if (parts.length == 2) {
-          final name = parts[0];
-          final vol = double.tryParse(parts[1]);
-          if (vol != null) {
-            _userVolumes[name] = vol;
-          }
-        }
+        // The name may have a colon in it too
+        final split = s.lastIndexOf(':');
+        if (split < 0) continue;
+        final vol = double.tryParse(s.substring(split + 1));
+        if (vol != null) _userVolumes[s.substring(0, split)] = vol;
       }
     }
 
@@ -368,6 +368,16 @@ class SettingsService extends ChangeNotifier {
 
   double getUserVolume(String name) {
     return _userVolumes[name] ?? 1.0;
+  }
+
+  /// People you do not want to hear, by name
+  bool isUserMuted(String name) => _mutedUsers.contains(name);
+
+  Future<void> setUserMuted(String name, bool muted) async {
+    final changed = muted ? _mutedUsers.add(name) : _mutedUsers.remove(name);
+    if (!changed) return;
+    await _prefs.setStringList(_kMutedUsers, _mutedUsers.toList());
+    notifyListeners();
   }
 
   Future<void> setOutgoingAudioBitrate(int bitrate) async {
