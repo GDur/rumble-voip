@@ -1,5 +1,8 @@
 # Changelog
 
+## [0.27.0] - 2026-12-22
+- Reconnects by itself and says why the connection broke; voice also works where a network blocks UDP; you hear the others again after lost packets; asks when a server shows another certificate; volume and mute per person, only for you and remembered; private messages; passwords for locked channels; sounds, and notifications for chat messages (not on iOS yet); choose per hotkey whether other apps get the key too (macOS and Windows); push-to-talk no longer gets stuck or cut off with some hotkeys; switch audio devices without reconnecting; test whether others can hear you; new license: FSL-1.1-MIT, every version becomes MIT after two years
+
 ## [0.26.0] - 2026-12-15
 - Switch the transmission mode on the main screen (push to talk, voice activation, always send); push to mute; a clear ON AIR look with a warning when the microphone sends only silence; text size setting; keep a channel visible while empty ones hide; settings under clearer headings; echo cancellation starts on
 
