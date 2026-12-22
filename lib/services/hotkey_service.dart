@@ -1,3 +1,6 @@
+import 'dart:ffi' hide Size;
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +9,31 @@ import 'package:provider/provider.dart';
 import 'package:rumble/models/hotkey_action.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/settings_service.dart';
+
+/// A hotkey that other apps get as well
+class WatchedHotkey {
+  final HotkeyAction action;
+  final Set<String> modifiers;
+  const WatchedHotkey(this.action, this.modifiers);
+
+  /// Those of [hotkeys] on one key that are meant while [pressed] is held.
+  /// More modifiers than needed are fine, as you may be running in a game, but
+  /// the closest combination wins: Ctrl+F5 is not also F5.
+  static List<WatchedHotkey> matching(
+    List<WatchedHotkey> hotkeys,
+    Set<String> pressed,
+  ) {
+    final possible = [
+      for (final hotkey in hotkeys)
+        if (pressed.containsAll(hotkey.modifiers)) hotkey,
+    ];
+    final closest = possible.fold(0, (n, h) => max(n, h.modifiers.length));
+    return [
+      for (final hotkey in possible)
+        if (hotkey.modifiers.length == closest) hotkey,
+    ];
+  }
+}
 
 class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
   final MumbleService _mumbleService;
@@ -26,6 +54,16 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
 
   final Map<int, Set<HotkeyAction>> _windowsVkToActions = {};
 
+  // Keys we only listen to, by the number the system gives them. The hotkey
+  // package takes a key away from other apps, and on Windows it does not say
+  // when you let go of it.
+  final Map<int, List<WatchedHotkey>> _watched = {};
+  final Set<int> _windowsDown = {};
+
+  // What holds push-to-talk down, with the modifiers that belong to it. It
+  // ends with the last of them.
+  final Map<Object, Set<String>> _held = {};
+
   static HotkeyService of(BuildContext context, {bool listen = false}) {
     return Provider.of<HotkeyService>(context, listen: listen);
   }
@@ -40,7 +78,16 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
       if (call.method == 'onModifierFlagsChanged') {
         _handleNativeModifierFlags(call.arguments as int);
       } else if (call.method == 'onNativeKey') {
-        _handleWindowsNativeKey(call.arguments);
+        final arguments = call.arguments;
+        if (arguments is Map && arguments['keyCode'] is int) {
+          _handleWatchedKey(
+            arguments['keyCode'],
+            isDown: arguments['event'] == 'down',
+            pressed: _modifiersOf(arguments['modifiers'] as int),
+          );
+        } else {
+          _handleWindowsNativeKey(arguments);
+        }
       }
     });
 
@@ -111,6 +158,11 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
         _windowsVkToActions.putIfAbsent(vk, () => {}).add(action);
       }
     }
+    // If other apps should not get them, the hotkey package sees to it
+    for (final vk in _watched.keys) {
+      if (_windowsVkToActions.containsKey(vk)) continue;
+      pttKeys.add({'vkCode': vk, 'suppress': false});
+    }
 
     try {
       await _permissionsChannel.invokeMethod('setPttKeys', {
@@ -127,13 +179,86 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
     final vkCode = arguments['vkCode'] as int?;
     if (vkCode == null) return;
 
+    final isDown = event == 'down';
+    if (!isDown) {
+      _windowsDown.remove(vkCode);
+    } else if (!_windowsDown.add(vkCode)) {
+      // Windows repeats a key that is held, which would mute and unmute
+      return;
+    }
+    if (_watched.containsKey(vkCode)) {
+      _handleWatchedKey(vkCode, isDown: isDown, pressed: windowsModifiers());
+    }
+
     final actions = _windowsVkToActions[vkCode];
     if (actions == null || actions.isEmpty) return;
 
-    final isDown = event == 'down';
     for (final action in actions) {
-      _handleAction(action, isDown);
+      _handleAction(action, isDown, vkCode);
     }
+  }
+
+  void _handleWatchedKey(
+    int code, {
+    required bool isDown,
+    required Set<String> pressed,
+  }) {
+    if (!isDown) return _letGo(code);
+    for (final hotkey in WatchedHotkey.matching(
+      _watched[code] ?? const [],
+      pressed,
+    )) {
+      _handleAction(hotkey.action, true, code, hotkey.modifiers);
+    }
+  }
+
+  void _holdDown(Object by, Set<String> modifiers) {
+    _held[by] = modifiers;
+    _mumbleService.startPushToTalk();
+  }
+
+  void _letGo(Object by) {
+    if (_held.remove(by) != null && _held.isEmpty) {
+      _mumbleService.stopPushToTalk();
+    }
+  }
+
+  static final _asyncKeyState = DynamicLibrary.open('user32.dll')
+      .lookupFunction<Int16 Function(Int32), int Function(int)>(
+        'GetAsyncKeyState',
+      );
+
+  // Tests run where there is no Windows to ask
+  @visibleForTesting
+  Set<String> Function() windowsModifiers = _askWindowsForModifiers;
+
+  static Set<String> _askWindowsForModifiers() {
+    bool down(int vk) => _asyncKeyState(vk) & 0x8000 != 0;
+    return {
+      if (down(0x10)) 'shift',
+      if (down(0x11)) 'control',
+      if (down(0x12)) 'alt',
+    };
+  }
+
+  // From the flags of a macOS key event
+  static Set<String> _modifiersOf(int flags) => {
+    if (flags & (1 << 17) != 0) 'shift',
+    if (flags & (1 << 18) != 0) 'control',
+    if (flags & (1 << 19) != 0) 'alt',
+    if (flags & (1 << 20) != 0) 'meta',
+  };
+
+  /// The number macOS or Windows gives a key, null on other systems
+  int? _nativeKeyCode(PhysicalKeyboardKey key) {
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      return _getWindowsVkCode(key.usbHidUsage);
+    }
+    if (defaultTargetPlatform != TargetPlatform.macOS) return null;
+    for (final entry in kMacOsToPhysicalKey.entries) {
+      if (entry.value == key) return entry.key;
+    }
+    return null;
   }
 
   List<int> _getSpecificWindowsVkCodes(PttKey key) {
@@ -197,7 +322,15 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
     return null;
   }
 
-  Future<void> _updateHotKey() async {
+  Future<void> _updating = Future.value();
+
+  // One run after the other, or both would register the same keys
+  Future<void> _updateHotKey() => _updating = _updating.then(
+    (_) => _registerHotkeys(),
+    onError: (_) => _registerHotkeys(),
+  );
+
+  Future<void> _registerHotkeys() async {
     final settings = _settingsService;
     final mumbleService = _mumbleService;
 
@@ -210,6 +343,8 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
     _registrationError = null;
 
     await hotKeyManager.unregisterAll();
+    final watched = <int, List<WatchedHotkey>>{};
+    final isWindows = defaultTargetPlatform == TargetPlatform.windows;
 
     if (settings.pttKey != PttKey.none) {
       // Standalone modifiers are handled via native monitors on macOS/Windows
@@ -282,6 +417,22 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
           }
         }
 
+        final suppress = binding['suppress'] != false;
+        final code = _nativeKeyCode(key);
+        final watch =
+            code != null &&
+            (!suppress || isWindows && action == HotkeyAction.pushToTalk);
+        if (watch) {
+          watched
+              .putIfAbsent(code, () => [])
+              .add(
+                WatchedHotkey(action, {
+                  for (final modifier in modifiers) modifier.name,
+                }),
+              );
+          if (!suppress) continue;
+        }
+
         final hotKey = HotKey(
           key: key,
           modifiers: modifiers,
@@ -291,8 +442,12 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
         try {
           await hotKeyManager.register(
             hotKey,
-            keyDownHandler: (_) => _handleAction(action, true),
-            keyUpHandler: (_) => _handleAction(action, false),
+            keyDownHandler: watch
+                ? null
+                : (_) => _handleAction(action, true, key),
+            keyUpHandler: watch
+                ? null
+                : (_) => _handleAction(action, false, key),
           );
         } catch (e) {
           _registrationError = 'Some hotkeys failed to register. They might be in use by another app.';
@@ -301,20 +456,38 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
 
-    if (defaultTargetPlatform == TargetPlatform.windows) {
+    _watched
+      ..clear()
+      ..addAll(watched);
+    if (isWindows) {
       _updateWindowsNativeHotkeys();
+    } else if (defaultTargetPlatform == TargetPlatform.macOS) {
+      try {
+        await _permissionsChannel.invokeMethod(
+          'watchKeys',
+          _watched.keys.toList(),
+        );
+      } catch (e) {
+        debugPrint('HotkeyService: Failed to watch keys: $e');
+      }
     }
 
     if (_registrationError != null) notifyListeners();
   }
 
-  void _handleAction(HotkeyAction action, bool isDown) {
+  // [by] is the key it comes from
+  void _handleAction(
+    HotkeyAction action,
+    bool isDown,
+    Object by, [
+    Set<String> modifiers = const {},
+  ]) {
     switch (action) {
       case HotkeyAction.pushToTalk:
         if (isDown) {
-          _mumbleService.startPushToTalk();
+          _holdDown(by, modifiers);
         } else {
-          _mumbleService.stopPushToTalk();
+          _letGo(by);
         }
         break;
       case HotkeyAction.toggleMute:
@@ -510,12 +683,21 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
 
+    // Another key may hold it, so a modifier only ends what it began. macOS
+    // does not report every key you let go of while Command is down, so a
+    // combination ends with its modifiers.
     if (anyPttPressed) {
-      _mumbleService.startPushToTalk();
+      _holdDown(_modifiersHold, const {});
     } else {
-      _mumbleService.stopPushToTalk();
+      _letGo(_modifiersHold);
+    }
+    final pressed = _modifiersOf(flags);
+    for (final by in _held.keys.toList()) {
+      if (!pressed.containsAll(_held[by]!)) _letGo(by);
     }
   }
+
+  static const _modifiersHold = 'modifiers';
 
   bool _checkFlags(int flags, PhysicalKeyboardKey key) {
     if (key == PhysicalKeyboardKey.shiftLeft ||
@@ -614,6 +796,8 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
     hotKeyManager.unregisterAll();
     if (defaultTargetPlatform == TargetPlatform.windows) {
       _permissionsChannel.invokeMethod('setPttKeys', {'keys': []});
+    } else if (defaultTargetPlatform == TargetPlatform.macOS) {
+      _permissionsChannel.invokeMethod('watchKeys', <int>[]).ignore();
     }
     _settingsService.removeListener(_updateHotKey);
     if (defaultTargetPlatform == TargetPlatform.windows) {

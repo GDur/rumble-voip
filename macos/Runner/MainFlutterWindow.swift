@@ -16,6 +16,7 @@ class MainFlutterWindow: NSWindow {
     // Hide the window initially to prevent the "jump" and facilitate a smooth fade-in.
     self.setIsVisible(false)
     
+    var watchedKeys = Set<UInt16>()
     let channel = FlutterMethodChannel(name: "com.rumble.app/permissions", binaryMessenger: flutterViewController.engine.binaryMessenger)
     channel.setMethodCallHandler { (call, result) in
       if call.method == "checkAccessibility" {
@@ -29,6 +30,9 @@ class MainFlutterWindow: NSWindow {
         result(nil)
       } else if call.method == "getAppPath" {
         result(Bundle.main.bundlePath)
+      } else if call.method == "watchKeys" {
+        watchedKeys = Set((call.arguments as? [Int] ?? []).map { UInt16(truncatingIfNeeded: $0) })
+        result(nil)
       } else if call.method == "requestMicrophone" {
         // Asks only the first time; later it answers with what was chosen
         AVCaptureDevice.requestAccess(for: .audio) { granted in
@@ -72,6 +76,22 @@ class MainFlutterWindow: NSWindow {
     // Also monitor locally for when the app is focused.
     NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { event in
         channel.invokeMethod("onModifierFlagsChanged", arguments: event.modifierFlags.rawValue)
+        return event
+    }
+
+    // Hotkeys that other apps get as well. Carbon HotKeys keep a key for
+    // themselves, so here we only look on. No other key goes any further.
+    let reportKey = { (event: NSEvent) in
+        guard watchedKeys.contains(event.keyCode), !event.isARepeat else { return }
+        channel.invokeMethod("onNativeKey", arguments: [
+            "event": event.type == .keyDown ? "down" : "up",
+            "keyCode": Int(event.keyCode),
+            "modifiers": Int(event.modifierFlags.rawValue),
+        ])
+    }
+    NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .keyUp], handler: reportKey)
+    NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
+        reportKey(event)
         return event
     }
 

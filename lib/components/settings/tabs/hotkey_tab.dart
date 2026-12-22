@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/models/hotkey_action.dart';
 import 'package:rumble/services/settings_service.dart';
@@ -19,8 +20,58 @@ class HotkeyTab extends StatelessWidget {
     required this.onShowHotkeyRecorder,
   });
 
+  // Whether [binding] can be kept from other apps, or left to them. On Linux it
+  // is always kept, and macOS always leaves single modifiers to everyone.
+  static bool _canPassThrough(
+    TargetPlatform platform,
+    Map<String, dynamic> binding,
+  ) {
+    if (platform == TargetPlatform.windows) return true;
+    if (platform != TargetPlatform.macOS) return false;
+    final key = PhysicalKeyboardKey.findKeyByCode(
+      int.tryParse('${binding['usbHidUsage'] ?? binding['physical_id']}') ?? 0,
+    );
+    final usage = key?.usbHidUsage ?? 0;
+    final isModifier =
+        usage >= 0x000700e0 && usage <= 0x000700e7 ||
+        key == PhysicalKeyboardKey.capsLock;
+    return !isModifier;
+  }
+
+  Widget _passThroughSwitch({
+    required Key key,
+    required bool passes,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return Row(
+      children: [
+        const Expanded(
+          child: Text(
+            'Other apps get this key too',
+            style: TextStyle(fontSize: 12, color: Colors.grey),
+          ),
+        ),
+        const SizedBox(width: 8),
+        RumbleTooltip(
+          message:
+              'Off: only Rumble reacts to it. On: it still works in games '
+              'and other apps.',
+          child: ShadSwitch(
+            key: key,
+            value: passes,
+            onChanged: (value) {
+              onChanged(value);
+              onUpdate(() {});
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final platform = Theme.of(context).platform;
     final isDesktop =
         Theme.of(context).platform == TargetPlatform.windows ||
         Theme.of(context).platform == TargetPlatform.linux ||
@@ -109,6 +160,18 @@ class HotkeyTab extends StatelessWidget {
                 ),
               ),
             ),
+            if (platform == TargetPlatform.windows &&
+                settings.pttKey != PttKey.none) ...[
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: _passThroughSwitch(
+                  key: const ValueKey('pass-through-preset'),
+                  passes: !settings.pttSuppress,
+                  onChanged: (value) => settings.setPttSuppress(!value),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             const Divider(),
             const SizedBox(height: 16),
@@ -142,45 +205,58 @@ class HotkeyTab extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(color: theme.colorScheme.border),
                     ),
-                    child: Row(
+                    child: Column(
                       children: [
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            action.label,
-                            style: const TextStyle(fontWeight: FontWeight.w500),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.accent,
-                              borderRadius: BorderRadius.circular(4),
+                        Row(
+                          children: [
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                action.label,
+                                style: const TextStyle(fontWeight: FontWeight.w500),
+                              ),
                             ),
-                            child: Text(
-                              label,
-                              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                              textAlign: TextAlign.center,
+                            Expanded(
+                              flex: 3,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: theme.colorScheme.accent,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  label,
+                                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            RumbleTooltip(
+                              message: 'Remove this hotkey binding',
+                              child: ShadButton.ghost(
+                                width: 32,
+                                height: 32,
+                                padding: EdgeInsets.zero,
+                                onPressed: () {
+                                  settings.removeHotkeyBinding(index);
+                                  onUpdate(() {});
+                                },
+                                child: const Icon(LucideIcons.trash2,
+                                    size: 16, color: Colors.red),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_canPassThrough(platform, binding))
+                          _passThroughSwitch(
+                            key: ValueKey('pass-through-$index'),
+                            passes: binding['suppress'] == false,
+                            onChanged: (value) => settings.updateHotkeyBinding(
+                              index,
+                              {...binding, 'suppress': !value},
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        RumbleTooltip(
-                          message: 'Remove this hotkey binding',
-                          child: ShadButton.ghost(
-                            width: 32,
-                            height: 32,
-                            padding: EdgeInsets.zero,
-                            onPressed: () {
-                              settings.removeHotkeyBinding(index);
-                              onUpdate(() {});
-                            },
-                            child: const Icon(LucideIcons.trash2,
-                                size: 16, color: Colors.red),
-                          ),
-                        ),
                       ],
                     ),
                   );
