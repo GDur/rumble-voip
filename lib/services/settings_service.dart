@@ -1,7 +1,9 @@
 import 'package:rumble/src/rust/mumble/config.dart';
 import 'dart:math';
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
+import 'package:rumble/models/server.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum PttKey { none, control, shift, alt, command, capsLock }
@@ -34,6 +36,7 @@ class SettingsService extends ChangeNotifier {
   static const String _kIgnoreAccessibility = 'ignore_accessibility';
   static const String _kUserVolumes = 'user_volumes';
   static const String _kMutedUsers = 'muted_users';
+  static const String _kServerCertificates = 'server_certificates';
   static const String _kShowVolumeIndicator = 'show_volume_indicator';
   static const String _kOutgoingAudioBitrate = 'outgoing_audio_bitrate';
   static const String _kOutgoingAudioMsPerPacket = 'outgoing_audio_ms_per_packet';
@@ -368,6 +371,32 @@ class SettingsService extends ChangeNotifier {
 
   double getUserVolume(String name) {
     return _userVolumes[name] ?? 1.0;
+  }
+
+  Map<String, dynamic> get _serverCertificates =>
+      jsonDecode(_prefs.getString(_kServerCertificates) ?? '{}');
+
+  static String _addressOf(MumbleServer server) =>
+      '${server.host.trim().toLowerCase()}:${server.port}';
+
+  /// Fingerprints the server had last time. Null if you have never been there,
+  /// empty if an authority vouched for it. By address, as entries can share it.
+  Set<String>? knownCertificates(MumbleServer server) =>
+      (_serverCertificates[_addressOf(server)] as List?)?.cast<String>().toSet();
+
+  Future<void> rememberCertificates(
+    MumbleServer server,
+    Set<String> fingerprints,
+  ) async {
+    final known = knownCertificates(server);
+    if (known != null && setEquals(known, fingerprints)) return;
+    await _prefs.setString(
+      _kServerCertificates,
+      jsonEncode({
+        ..._serverCertificates,
+        _addressOf(server): fingerprints.toList(),
+      }),
+    );
   }
 
   /// People you do not want to hear, by name

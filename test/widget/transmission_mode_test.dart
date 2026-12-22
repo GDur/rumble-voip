@@ -84,7 +84,7 @@ void main() {
     mumble = MumbleService(
       rustEngine: engine,
       deviceLister: devices,
-      login: (_) async => client,
+      login: (_, _) async => client,
     );
     await mumble.initialize(settings, 1, 1, null, null);
   }

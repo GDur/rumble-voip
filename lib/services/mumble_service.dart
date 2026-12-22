@@ -10,6 +10,7 @@ import 'package:rumble/services/echo_readout.dart';
 import 'package:rumble/models/certificate.dart';
 import 'package:rumble/models/chat_message.dart';
 import 'package:rumble/models/server.dart';
+import 'package:rumble/services/server_trust.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/services/voice_debug_log.dart';
 import 'package:rumble/services/voice_tunnel.dart';
@@ -33,15 +34,20 @@ class DefaultDeviceLister implements DeviceLister {
 
 // Replaced in tests, which have no server to log in to
 typedef MumbleLogin =
-    Future<dumble.MumbleClient> Function(dumble.ConnectionOptions options);
-
-Future<dumble.MumbleClient> _loginToServer(dumble.ConnectionOptions options) =>
-    dumble.MumbleClient.connect(
-      options: options,
-      onBadCertificate: (cert) => true,
-      // Voice is up to the audio engine
-      useUdp: false,
+    Future<dumble.MumbleClient> Function(
+      dumble.ConnectionOptions options,
+      bool Function(X509Certificate) onBadCertificate,
     );
+
+Future<dumble.MumbleClient> _loginToServer(
+  dumble.ConnectionOptions options,
+  bool Function(X509Certificate) onBadCertificate,
+) => dumble.MumbleClient.connect(
+  options: options,
+  onBadCertificate: onBadCertificate,
+  // Voice is up to the audio engine
+  useUdp: false,
+);
 
 /// What is wrong with a microphone that gives nothing but silence
 enum MicWarning {
@@ -540,7 +546,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         await Future.delayed(const Duration(milliseconds: 100));
       }
 
-      final login = _login(options);
+      final trust = CertificateCheck(_settings.knownCertificates(server));
+      final login = _login(options, trust.accept);
       try {
         // Added a timeout to avoid hangs on iOS
         _dumbleClient = await login.timeout(const Duration(seconds: 10));
@@ -552,12 +559,17 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           return tooLate.close();
         }).ignore();
         rethrow;
+      } on HandshakeException {
+        final change = trust.changeOf(server);
+        if (change != null) throw change;
+        rethrow;
       }
 
       loggedIn = true;
       _isConnected = true;
       _dumbleClient!.add(this);
       _voiceTunnel = VoiceTunnel.over(_dumbleClient!, _rustEngine);
+      _settings.rememberCertificates(server, trust.seen);
 
       _selfSession = _dumbleClient!.self.session;
       debugPrint('Mumble: Handshake finished. Self session: $_selfSession');
@@ -628,6 +640,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       _loggingIn = false;
     }
   }
+
+  /// Lets [change] pass the next time you connect
+  Future<void> trustCertificate(ServerCertificateChanged change) =>
+      _settings.rememberCertificates(change.server, {
+        ...?_settings.knownCertificates(change.server),
+        change.fingerprint,
+      });
 
   Future<void> disconnect() {
     _stopReconnecting();
@@ -717,8 +736,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       } else if (_isRefusal(error)) {
         _notice = ConnectionNotice(
           'Could not reconnect to ${lost.server.name}',
-          (error is dumble.RejectException ? error.reason : null) ??
-              'The server refused the login.',
+          switch (error) {
+            dumble.RejectException(:final reason?) => reason,
+            ServerCertificateChanged() =>
+              'It shows another certificate than before. Connect again to '
+                  'look at it.',
+            _ => 'The server refused the login.',
+          },
         );
         await disconnect();
       } else {
@@ -733,9 +757,10 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   // Trying again would not change the answer. The name can still be taken by
   // your own broken connection, which the server drops after a while.
   static bool _isRefusal(Object error) =>
+      error is ServerCertificateChanged ||
       error is dumble.RejectException &&
-      error.rejectType != dumble.RejectType.usernameInUse &&
-      error.rejectType != dumble.RejectType.serverFull;
+          error.rejectType != dumble.RejectType.usernameInUse &&
+          error.rejectType != dumble.RejectType.serverFull;
 
   /// Tries now instead of waiting, for when the network is back
   void retryNow() {
