@@ -230,6 +230,12 @@ impl CryptState {
         self.aes_encrypt(offset ^ s2(offset) ^ checksum)
     }
 
+    /// As if this many packets had been sent and lost.
+    #[cfg(test)]
+    pub fn skip(&mut self, packets: u128) {
+        self.encrypt_nonce = self.encrypt_nonce.wrapping_add(packets);
+    }
+
     pub fn stats(&self) -> (u32, u32, u32) {
         (self.good, self.late, self.lost)
     }

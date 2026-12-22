@@ -12,6 +12,7 @@ import 'package:rumble/models/chat_message.dart';
 import 'package:rumble/models/server.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/services/voice_debug_log.dart';
+import 'package:rumble/services/voice_tunnel.dart';
 import 'package:rumble/src/rust/api/client.dart';
 import 'package:rumble/src/rust/mumble/config.dart';
 import 'package:rumble/src/rust/mumble/hardware/audio.dart';
@@ -38,7 +39,8 @@ Future<dumble.MumbleClient> _loginToServer(dumble.ConnectionOptions options) =>
     dumble.MumbleClient.connect(
       options: options,
       onBadCertificate: (cert) => true,
-      useUdp: true,
+      // Voice is up to the audio engine
+      useUdp: false,
     );
 
 /// What is wrong with a microphone that gives nothing but silence
@@ -86,6 +88,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
        _deviceLister = deviceLister ?? DefaultDeviceLister(),
        _login = login ?? _loginToServer;
   dumble.MumbleClient? _dumbleClient;
+  VoiceTunnel? _voiceTunnel;
   bool _isConnected = false;
   String? _error;
   List<MumbleChannel> _channels = [];
@@ -384,6 +387,12 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           notifyListeners();
         },
         echoLevels: echoReadout.add,
+        tunnelVoice: (packet) => _voiceTunnel?.send(packet),
+        cryptResync: () {
+          _voiceLog.add('crypt_resync asked');
+          _voiceTunnel?.askForResync();
+        },
+        voiceRoute: (udp) => _voiceLog.add('voice_route ${udp ? 'udp' : 'tcp'}'),
       );
     });
 
@@ -548,6 +557,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       loggedIn = true;
       _isConnected = true;
       _dumbleClient!.add(this);
+      _voiceTunnel = VoiceTunnel.over(_dumbleClient!, _rustEngine);
 
       _selfSession = _dumbleClient!.self.session;
       debugPrint('Mumble: Handshake finished. Self session: $_selfSession');
@@ -753,6 +763,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     echoReadout.close();
     connectionTest.close();
     try {
+      _voiceTunnel = null;
       await _dumbleClient?.close();
       _dumbleClient = null;
       await _rustEngine.disconnect();
@@ -879,6 +890,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       );
       _audioInitialized = true;
       _micWatched = true;
+    } else {
+      _voiceTunnel?.cryptChanged();
     }
   }
 

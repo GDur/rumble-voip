@@ -33,9 +33,10 @@ Future<void> setupTestDependencies() async {
 Future<MumbleService> startedService(
   MockRustAudioEngine engine, {
   SettingsService? settings,
+  Stream<AudioEvent> events = const Stream.empty(),
 }) async {
   final devices = MockDeviceLister();
-  when(() => engine.getEventStream()).thenAnswer((_) => const Stream.empty());
+  when(() => engine.getEventStream()).thenAnswer((_) => events);
   when(
     () => engine.setConfig(config: any(named: 'config')),
   ).thenAnswer((_) async {});

@@ -10,6 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:freezed_annotation/freezed_annotation.dart' hide protected;
 part 'client.freezed.dart';
 
+// These functions are ignored because they are not marked as `pub`: `command`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `MumbleTextMessage`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -26,6 +27,17 @@ abstract class RustAudioEngine implements RustOpaqueInterface {
   Stream<Float32List> debugStartRecording();
 
   Future<void> disconnect();
+
+  /// How far we are with what we send, for a server that lost track.
+  Future<Uint8List?> encryptNonce();
+
+  /// Voice that came over the control connection instead of UDP. An empty
+  /// payload only ends what this person said.
+  void feedTunnelledVoice({
+    required int sessionId,
+    required List<int> payload,
+    required bool isLast,
+  });
 
   Stream<AudioEvent> getEventStream();
 
@@ -45,6 +57,16 @@ abstract class RustAudioEngine implements RustOpaqueInterface {
   Future<void> restartVoiceProcessing();
 
   Future<void> setConfig({required MumbleConfig config});
+
+  /// The server handed out new keys while connected.
+  Future<void> setCryptKeys({
+    required List<int> key,
+    required List<int> encryptNonce,
+    required List<int> decryptNonce,
+  });
+
+  /// The server's answer to `CryptResync`.
+  Future<void> setDecryptNonce({required List<int> nonce});
 
   Future<void> setEchoCancellation({required bool enabled});
 
@@ -86,6 +108,16 @@ sealed class AudioEvent with _$AudioEvent {
 
   /// Your own voice started or stopped going out.
   const factory AudioEvent.transmitting(bool field0) = AudioEvent_Transmitting;
+
+  /// Voice packet for the control connection, as UDP does not get through.
+  const factory AudioEvent.tunnelVoice(Uint8List field0) =
+      AudioEvent_TunnelVoice;
+
+  /// Ask the server for its nonce: what it sends can no longer be read.
+  const factory AudioEvent.cryptResync() = AudioEvent_CryptResync;
+
+  /// Voice goes over UDP from now on (true) or the control connection.
+  const factory AudioEvent.voiceRoute(bool field0) = AudioEvent_VoiceRoute;
 }
 
 /// Levels of the last half second, in dB below full scale (-90 is silence).
