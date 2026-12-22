@@ -13,7 +13,9 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:provider/provider.dart';
 import 'package:rumble/services/mumble_service.dart';
 import 'package:rumble/services/server_provider.dart';
+import 'package:rumble/services/server_trust.dart';
 import 'package:rumble/components/echo_readout_panel.dart';
+import 'package:rumble/components/changed_certificate_dialog.dart';
 import 'package:rumble/components/settings/audio_help.dart';
 import 'package:rumble/components/settings/setting_help.dart';
 import 'package:rumble/components/channel_tree.dart';
@@ -685,6 +687,35 @@ class _HomeScreenState extends State<HomeScreen> {
     bool reportError = true,
     bool autoReconnect = false,
   }) async {
+    Future<Object?> login() => _logIn(
+      service,
+      server,
+      joinChannelId: joinChannelId,
+      reportError: reportError,
+      autoReconnect: autoReconnect,
+    );
+    var error = await login();
+    while (error is ServerCertificateChanged) {
+      if (!mounted) break;
+      final change = error;
+      final trusted = await showShadDialog<bool>(
+        context: context,
+        builder: (_) => ChangedCertificateDialog(change: change),
+      );
+      if (trusted != true) break;
+      await service.trustCertificate(change);
+      error = await login();
+    }
+    return error;
+  }
+
+  Future<Object?> _logIn(
+    MumbleService service,
+    MumbleServer server, {
+    required int? joinChannelId,
+    required bool reportError,
+    required bool autoReconnect,
+  }) async {
     // Screen and trigger help to find out why the app logs in twice at start
     final trigger = autoReconnect ? 'auto reconnect' : 'asked for';
     debugPrint(
@@ -770,7 +801,10 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       return null;
     } catch (e) {
-      if (reportError) _handleConnectionError(e, server);
+      // Whoever called asks about a changed certificate instead
+      if (reportError && e is! ServerCertificateChanged) {
+        _handleConnectionError(e, server);
+      }
       return e;
     } finally {
       service.endConnecting();

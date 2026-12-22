@@ -92,7 +92,7 @@ void main() {
         decryptNonce: any(named: 'decryptNonce'),
       ),
     ).thenAnswer((_) async => throw Exception('no voice'));
-    final service = await _service(engine, (_) async => client);
+    final service = await _service(engine, (_, _) async => client);
 
     await expectLater(service.connect(_server), throwsException);
 
@@ -107,7 +107,7 @@ void main() {
     final engine = MockRustAudioEngine();
     final service = await _service(
       engine,
-      (_) async => throw Exception('refused'),
+      (_, _) async => throw Exception('refused'),
     );
 
     await expectLater(service.connect(_server), throwsException);
