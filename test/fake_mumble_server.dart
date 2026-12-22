@@ -75,6 +75,9 @@ class FakeMumbleServer {
   final logins = <proto.Authenticate>[];
   final received = <GeneratedMessage>[];
 
+  /// Voice that came over this connection instead of UDP
+  final voice = <Uint8List>[];
+
   /// Answers logins with this instead of letting them in
   proto.Reject? refuseWith;
 
@@ -88,6 +91,10 @@ class FakeMumbleServer {
     socket.transform(ProtobufStreamTransformer()).listen((packet) {
       // Already on its way out
       if (!_out.contains(out)) return;
+      if (packet.type == messages.udpTunnel) {
+        voice.add(packet.data);
+        return;
+      }
       final message = messages.decode(packet);
       if (message is proto.Authenticate && message.hasUsername()) {
         logins.add(message);
@@ -141,6 +148,12 @@ class FakeMumbleServer {
   void send<T extends GeneratedMessage>(T message) {
     for (final out in _out) {
       out.add(messages.encode<T>(message));
+    }
+  }
+
+  void sendVoice(Uint8List packet) {
+    for (final out in _out) {
+      out.add(ProtobufPacket(type: messages.udpTunnel, data: packet));
     }
   }
 

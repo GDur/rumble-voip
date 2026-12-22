@@ -14,22 +14,22 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$AudioEvent {
 
- Object get field0;
+
 
 
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AudioEvent&&const DeepCollectionEquality().equals(other.field0, field0));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AudioEvent);
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(field0));
+int get hashCode => runtimeType.hashCode;
 
 @override
 String toString() {
-  return 'AudioEvent(field0: $field0)';
+  return 'AudioEvent()';
 }
 
 
@@ -55,7 +55,7 @@ extension AudioEventPatterns on AudioEvent {
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AudioEvent_AudioVolume value)?  audioVolume,TResult Function( AudioEvent_UserTalking value)?  userTalking,TResult Function( AudioEvent_Disconnected value)?  disconnected,TResult Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult Function( AudioEvent_EchoLevels value)?  echoLevels,TResult Function( AudioEvent_Transmitting value)?  transmitting,required TResult orElse(),}){
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>({TResult Function( AudioEvent_AudioVolume value)?  audioVolume,TResult Function( AudioEvent_UserTalking value)?  userTalking,TResult Function( AudioEvent_Disconnected value)?  disconnected,TResult Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult Function( AudioEvent_EchoLevels value)?  echoLevels,TResult Function( AudioEvent_Transmitting value)?  transmitting,TResult Function( AudioEvent_TunnelVoice value)?  tunnelVoice,TResult Function( AudioEvent_CryptResync value)?  cryptResync,TResult Function( AudioEvent_VoiceRoute value)?  voiceRoute,required TResult orElse(),}){
 final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
@@ -64,7 +64,10 @@ return userTalking(_that);case AudioEvent_Disconnected() when disconnected != nu
 return disconnected(_that);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that);case AudioEvent_EchoLevels() when echoLevels != null:
 return echoLevels(_that);case AudioEvent_Transmitting() when transmitting != null:
-return transmitting(_that);case _:
+return transmitting(_that);case AudioEvent_TunnelVoice() when tunnelVoice != null:
+return tunnelVoice(_that);case AudioEvent_CryptResync() when cryptResync != null:
+return cryptResync(_that);case AudioEvent_VoiceRoute() when voiceRoute != null:
+return voiceRoute(_that);case _:
   return orElse();
 
 }
@@ -82,7 +85,7 @@ return transmitting(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AudioEvent_AudioVolume value)  audioVolume,required TResult Function( AudioEvent_UserTalking value)  userTalking,required TResult Function( AudioEvent_Disconnected value)  disconnected,required TResult Function( AudioEvent_VoiceProblem value)  voiceProblem,required TResult Function( AudioEvent_EchoLevels value)  echoLevels,required TResult Function( AudioEvent_Transmitting value)  transmitting,}){
+@optionalTypeArgs TResult map<TResult extends Object?>({required TResult Function( AudioEvent_AudioVolume value)  audioVolume,required TResult Function( AudioEvent_UserTalking value)  userTalking,required TResult Function( AudioEvent_Disconnected value)  disconnected,required TResult Function( AudioEvent_VoiceProblem value)  voiceProblem,required TResult Function( AudioEvent_EchoLevels value)  echoLevels,required TResult Function( AudioEvent_Transmitting value)  transmitting,required TResult Function( AudioEvent_TunnelVoice value)  tunnelVoice,required TResult Function( AudioEvent_CryptResync value)  cryptResync,required TResult Function( AudioEvent_VoiceRoute value)  voiceRoute,}){
 final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume():
@@ -91,7 +94,10 @@ return userTalking(_that);case AudioEvent_Disconnected():
 return disconnected(_that);case AudioEvent_VoiceProblem():
 return voiceProblem(_that);case AudioEvent_EchoLevels():
 return echoLevels(_that);case AudioEvent_Transmitting():
-return transmitting(_that);}
+return transmitting(_that);case AudioEvent_TunnelVoice():
+return tunnelVoice(_that);case AudioEvent_CryptResync():
+return cryptResync(_that);case AudioEvent_VoiceRoute():
+return voiceRoute(_that);}
 }
 /// A variant of `map` that fallback to returning `null`.
 ///
@@ -105,7 +111,7 @@ return transmitting(_that);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AudioEvent_AudioVolume value)?  audioVolume,TResult? Function( AudioEvent_UserTalking value)?  userTalking,TResult? Function( AudioEvent_Disconnected value)?  disconnected,TResult? Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult? Function( AudioEvent_EchoLevels value)?  echoLevels,TResult? Function( AudioEvent_Transmitting value)?  transmitting,}){
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>({TResult? Function( AudioEvent_AudioVolume value)?  audioVolume,TResult? Function( AudioEvent_UserTalking value)?  userTalking,TResult? Function( AudioEvent_Disconnected value)?  disconnected,TResult? Function( AudioEvent_VoiceProblem value)?  voiceProblem,TResult? Function( AudioEvent_EchoLevels value)?  echoLevels,TResult? Function( AudioEvent_Transmitting value)?  transmitting,TResult? Function( AudioEvent_TunnelVoice value)?  tunnelVoice,TResult? Function( AudioEvent_CryptResync value)?  cryptResync,TResult? Function( AudioEvent_VoiceRoute value)?  voiceRoute,}){
 final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
@@ -114,7 +120,10 @@ return userTalking(_that);case AudioEvent_Disconnected() when disconnected != nu
 return disconnected(_that);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that);case AudioEvent_EchoLevels() when echoLevels != null:
 return echoLevels(_that);case AudioEvent_Transmitting() when transmitting != null:
-return transmitting(_that);case _:
+return transmitting(_that);case AudioEvent_TunnelVoice() when tunnelVoice != null:
+return tunnelVoice(_that);case AudioEvent_CryptResync() when cryptResync != null:
+return cryptResync(_that);case AudioEvent_VoiceRoute() when voiceRoute != null:
+return voiceRoute(_that);case _:
   return null;
 
 }
@@ -131,7 +140,7 @@ return transmitting(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( double field0)?  audioVolume,TResult Function( int field0,  bool field1)?  userTalking,TResult Function( String field0)?  disconnected,TResult Function( String field0,  String field1)?  voiceProblem,TResult Function( EchoReading field0)?  echoLevels,TResult Function( bool field0)?  transmitting,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( double field0)?  audioVolume,TResult Function( int field0,  bool field1)?  userTalking,TResult Function( String field0)?  disconnected,TResult Function( String field0,  String field1)?  voiceProblem,TResult Function( EchoReading field0)?  echoLevels,TResult Function( bool field0)?  transmitting,TResult Function( Uint8List field0)?  tunnelVoice,TResult Function()?  cryptResync,TResult Function( bool field0)?  voiceRoute,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
 return audioVolume(_that.field0);case AudioEvent_UserTalking() when userTalking != null:
@@ -139,7 +148,10 @@ return userTalking(_that.field0,_that.field1);case AudioEvent_Disconnected() whe
 return disconnected(_that.field0);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that.field0,_that.field1);case AudioEvent_EchoLevels() when echoLevels != null:
 return echoLevels(_that.field0);case AudioEvent_Transmitting() when transmitting != null:
-return transmitting(_that.field0);case _:
+return transmitting(_that.field0);case AudioEvent_TunnelVoice() when tunnelVoice != null:
+return tunnelVoice(_that.field0);case AudioEvent_CryptResync() when cryptResync != null:
+return cryptResync();case AudioEvent_VoiceRoute() when voiceRoute != null:
+return voiceRoute(_that.field0);case _:
   return orElse();
 
 }
@@ -157,7 +169,7 @@ return transmitting(_that.field0);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( double field0)  audioVolume,required TResult Function( int field0,  bool field1)  userTalking,required TResult Function( String field0)  disconnected,required TResult Function( String field0,  String field1)  voiceProblem,required TResult Function( EchoReading field0)  echoLevels,required TResult Function( bool field0)  transmitting,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( double field0)  audioVolume,required TResult Function( int field0,  bool field1)  userTalking,required TResult Function( String field0)  disconnected,required TResult Function( String field0,  String field1)  voiceProblem,required TResult Function( EchoReading field0)  echoLevels,required TResult Function( bool field0)  transmitting,required TResult Function( Uint8List field0)  tunnelVoice,required TResult Function()  cryptResync,required TResult Function( bool field0)  voiceRoute,}) {final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume():
 return audioVolume(_that.field0);case AudioEvent_UserTalking():
@@ -165,7 +177,10 @@ return userTalking(_that.field0,_that.field1);case AudioEvent_Disconnected():
 return disconnected(_that.field0);case AudioEvent_VoiceProblem():
 return voiceProblem(_that.field0,_that.field1);case AudioEvent_EchoLevels():
 return echoLevels(_that.field0);case AudioEvent_Transmitting():
-return transmitting(_that.field0);}
+return transmitting(_that.field0);case AudioEvent_TunnelVoice():
+return tunnelVoice(_that.field0);case AudioEvent_CryptResync():
+return cryptResync();case AudioEvent_VoiceRoute():
+return voiceRoute(_that.field0);}
 }
 /// A variant of `when` that fallback to returning `null`
 ///
@@ -179,7 +194,7 @@ return transmitting(_that.field0);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( double field0)?  audioVolume,TResult? Function( int field0,  bool field1)?  userTalking,TResult? Function( String field0)?  disconnected,TResult? Function( String field0,  String field1)?  voiceProblem,TResult? Function( EchoReading field0)?  echoLevels,TResult? Function( bool field0)?  transmitting,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( double field0)?  audioVolume,TResult? Function( int field0,  bool field1)?  userTalking,TResult? Function( String field0)?  disconnected,TResult? Function( String field0,  String field1)?  voiceProblem,TResult? Function( EchoReading field0)?  echoLevels,TResult? Function( bool field0)?  transmitting,TResult? Function( Uint8List field0)?  tunnelVoice,TResult? Function()?  cryptResync,TResult? Function( bool field0)?  voiceRoute,}) {final _that = this;
 switch (_that) {
 case AudioEvent_AudioVolume() when audioVolume != null:
 return audioVolume(_that.field0);case AudioEvent_UserTalking() when userTalking != null:
@@ -187,7 +202,10 @@ return userTalking(_that.field0,_that.field1);case AudioEvent_Disconnected() whe
 return disconnected(_that.field0);case AudioEvent_VoiceProblem() when voiceProblem != null:
 return voiceProblem(_that.field0,_that.field1);case AudioEvent_EchoLevels() when echoLevels != null:
 return echoLevels(_that.field0);case AudioEvent_Transmitting() when transmitting != null:
-return transmitting(_that.field0);case _:
+return transmitting(_that.field0);case AudioEvent_TunnelVoice() when tunnelVoice != null:
+return tunnelVoice(_that.field0);case AudioEvent_CryptResync() when cryptResync != null:
+return cryptResync();case AudioEvent_VoiceRoute() when voiceRoute != null:
+return voiceRoute(_that.field0);case _:
   return null;
 
 }
@@ -202,7 +220,7 @@ class AudioEvent_AudioVolume extends AudioEvent {
   const AudioEvent_AudioVolume(this.field0): super._();
   
 
-@override final  double field0;
+ final  double field0;
 
 /// Create a copy of AudioEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -268,7 +286,7 @@ class AudioEvent_UserTalking extends AudioEvent {
   const AudioEvent_UserTalking(this.field0, this.field1): super._();
   
 
-@override final  int field0;
+ final  int field0;
  final  bool field1;
 
 /// Create a copy of AudioEvent
@@ -336,7 +354,7 @@ class AudioEvent_Disconnected extends AudioEvent {
   const AudioEvent_Disconnected(this.field0): super._();
   
 
-@override final  String field0;
+ final  String field0;
 
 /// Create a copy of AudioEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -402,7 +420,7 @@ class AudioEvent_VoiceProblem extends AudioEvent {
   const AudioEvent_VoiceProblem(this.field0, this.field1): super._();
   
 
-@override final  String field0;
+ final  String field0;
  final  String field1;
 
 /// Create a copy of AudioEvent
@@ -470,7 +488,7 @@ class AudioEvent_EchoLevels extends AudioEvent {
   const AudioEvent_EchoLevels(this.field0): super._();
   
 
-@override final  EchoReading field0;
+ final  EchoReading field0;
 
 /// Create a copy of AudioEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -536,7 +554,7 @@ class AudioEvent_Transmitting extends AudioEvent {
   const AudioEvent_Transmitting(this.field0): super._();
   
 
-@override final  bool field0;
+ final  bool field0;
 
 /// Create a copy of AudioEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -587,6 +605,170 @@ class _$AudioEvent_TransmittingCopyWithImpl<$Res>
 /// with the given fields replaced by the non-null parameter values.
 @pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
   return _then(AudioEvent_Transmitting(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class AudioEvent_TunnelVoice extends AudioEvent {
+  const AudioEvent_TunnelVoice(this.field0): super._();
+  
+
+ final  Uint8List field0;
+
+/// Create a copy of AudioEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AudioEvent_TunnelVoiceCopyWith<AudioEvent_TunnelVoice> get copyWith => _$AudioEvent_TunnelVoiceCopyWithImpl<AudioEvent_TunnelVoice>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AudioEvent_TunnelVoice&&const DeepCollectionEquality().equals(other.field0, field0));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,const DeepCollectionEquality().hash(field0));
+
+@override
+String toString() {
+  return 'AudioEvent.tunnelVoice(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AudioEvent_TunnelVoiceCopyWith<$Res> implements $AudioEventCopyWith<$Res> {
+  factory $AudioEvent_TunnelVoiceCopyWith(AudioEvent_TunnelVoice value, $Res Function(AudioEvent_TunnelVoice) _then) = _$AudioEvent_TunnelVoiceCopyWithImpl;
+@useResult
+$Res call({
+ Uint8List field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$AudioEvent_TunnelVoiceCopyWithImpl<$Res>
+    implements $AudioEvent_TunnelVoiceCopyWith<$Res> {
+  _$AudioEvent_TunnelVoiceCopyWithImpl(this._self, this._then);
+
+  final AudioEvent_TunnelVoice _self;
+  final $Res Function(AudioEvent_TunnelVoice) _then;
+
+/// Create a copy of AudioEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(AudioEvent_TunnelVoice(
+null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
+as Uint8List,
+  ));
+}
+
+
+}
+
+/// @nodoc
+
+
+class AudioEvent_CryptResync extends AudioEvent {
+  const AudioEvent_CryptResync(): super._();
+  
+
+
+
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AudioEvent_CryptResync);
+}
+
+
+@override
+int get hashCode => runtimeType.hashCode;
+
+@override
+String toString() {
+  return 'AudioEvent.cryptResync()';
+}
+
+
+}
+
+
+
+
+/// @nodoc
+
+
+class AudioEvent_VoiceRoute extends AudioEvent {
+  const AudioEvent_VoiceRoute(this.field0): super._();
+  
+
+ final  bool field0;
+
+/// Create a copy of AudioEvent
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$AudioEvent_VoiceRouteCopyWith<AudioEvent_VoiceRoute> get copyWith => _$AudioEvent_VoiceRouteCopyWithImpl<AudioEvent_VoiceRoute>(this, _$identity);
+
+
+
+@override
+bool operator ==(Object other) {
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AudioEvent_VoiceRoute&&(identical(other.field0, field0) || other.field0 == field0));
+}
+
+
+@override
+int get hashCode => Object.hash(runtimeType,field0);
+
+@override
+String toString() {
+  return 'AudioEvent.voiceRoute(field0: $field0)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $AudioEvent_VoiceRouteCopyWith<$Res> implements $AudioEventCopyWith<$Res> {
+  factory $AudioEvent_VoiceRouteCopyWith(AudioEvent_VoiceRoute value, $Res Function(AudioEvent_VoiceRoute) _then) = _$AudioEvent_VoiceRouteCopyWithImpl;
+@useResult
+$Res call({
+ bool field0
+});
+
+
+
+
+}
+/// @nodoc
+class _$AudioEvent_VoiceRouteCopyWithImpl<$Res>
+    implements $AudioEvent_VoiceRouteCopyWith<$Res> {
+  _$AudioEvent_VoiceRouteCopyWithImpl(this._self, this._then);
+
+  final AudioEvent_VoiceRoute _self;
+  final $Res Function(AudioEvent_VoiceRoute) _then;
+
+/// Create a copy of AudioEvent
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') $Res call({Object? field0 = null,}) {
+  return _then(AudioEvent_VoiceRoute(
 null == field0 ? _self.field0 : field0 // ignore: cast_nullable_to_non_nullable
 as bool,
   ));

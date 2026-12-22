@@ -68,7 +68,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.11.1';
 
   @override
-  int get rustContentHash => -323359884;
+  int get rustContentHash => 977931876;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -90,6 +90,17 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiClientRustAudioEngineDisconnect({
     required RustAudioEngine that,
+  });
+
+  Future<Uint8List?> crateApiClientRustAudioEngineEncryptNonce({
+    required RustAudioEngine that,
+  });
+
+  void crateApiClientRustAudioEngineFeedTunnelledVoice({
+    required RustAudioEngine that,
+    required int sessionId,
+    required List<int> payload,
+    required bool isLast,
   });
 
   Stream<AudioEvent> crateApiClientRustAudioEngineGetEventStream({
@@ -114,6 +125,18 @@ abstract class RustLibApi extends BaseApi {
   Future<void> crateApiClientRustAudioEngineSetConfig({
     required RustAudioEngine that,
     required MumbleConfig config,
+  });
+
+  Future<void> crateApiClientRustAudioEngineSetCryptKeys({
+    required RustAudioEngine that,
+    required List<int> key,
+    required List<int> encryptNonce,
+    required List<int> decryptNonce,
+  });
+
+  Future<void> crateApiClientRustAudioEngineSetDecryptNonce({
+    required RustAudioEngine that,
+    required List<int> nonce,
   });
 
   Future<void> crateApiClientRustAudioEngineSetEchoCancellation({
@@ -300,6 +323,79 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<Uint8List?> crateApiClientRustAudioEngineEncryptNonce({
+    required RustAudioEngine that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineEncryptNonceConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientRustAudioEngineEncryptNonceConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_encrypt_nonce",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiClientRustAudioEngineFeedTunnelledVoice({
+    required RustAudioEngine that,
+    required int sessionId,
+    required List<int> payload,
+    required bool isLast,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          sse_encode_u_32(sessionId, serializer);
+          sse_encode_list_prim_u_8_loose(payload, serializer);
+          sse_encode_bool(isLast, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineFeedTunnelledVoiceConstMeta,
+        argValues: [that, sessionId, payload, isLast],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientRustAudioEngineFeedTunnelledVoiceConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_feed_tunnelled_voice",
+        argNames: ["that", "sessionId", "payload", "isLast"],
+      );
+
+  @override
   Stream<AudioEvent> crateApiClientRustAudioEngineGetEventStream({
     required RustAudioEngine that,
   }) {
@@ -317,7 +413,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 4,
+              funcId: 6,
               port: port_,
             );
           },
@@ -365,7 +461,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 7,
             port: port_,
           );
         },
@@ -399,7 +495,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -431,7 +527,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 9,
             port: port_,
           );
         },
@@ -471,7 +567,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 10,
             port: port_,
           );
         },
@@ -493,6 +589,86 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiClientRustAudioEngineSetCryptKeys({
+    required RustAudioEngine that,
+    required List<int> key,
+    required List<int> encryptNonce,
+    required List<int> decryptNonce,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(key, serializer);
+          sse_encode_list_prim_u_8_loose(encryptNonce, serializer);
+          sse_encode_list_prim_u_8_loose(decryptNonce, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineSetCryptKeysConstMeta,
+        argValues: [that, key, encryptNonce, decryptNonce],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientRustAudioEngineSetCryptKeysConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_set_crypt_keys",
+        argNames: ["that", "key", "encryptNonce", "decryptNonce"],
+      );
+
+  @override
+  Future<void> crateApiClientRustAudioEngineSetDecryptNonce({
+    required RustAudioEngine that,
+    required List<int> nonce,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRustAudioEngine(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(nonce, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiClientRustAudioEngineSetDecryptNonceConstMeta,
+        argValues: [that, nonce],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiClientRustAudioEngineSetDecryptNonceConstMeta =>
+      const TaskConstMeta(
+        debugName: "RustAudioEngine_set_decrypt_nonce",
+        argNames: ["that", "nonce"],
+      );
+
+  @override
   Future<void> crateApiClientRustAudioEngineSetEchoCancellation({
     required RustAudioEngine that,
     required bool enabled,
@@ -509,7 +685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 9,
+            funcId: 13,
             port: port_,
           );
         },
@@ -548,7 +724,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 14,
             port: port_,
           );
         },
@@ -583,7 +759,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_bool(muted, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -619,7 +795,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 16,
             port: port_,
           );
         },
@@ -657,7 +833,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 17,
             port: port_,
           );
         },
@@ -697,7 +873,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 14,
+            funcId: 18,
             port: port_,
           );
         },
@@ -730,7 +906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -762,7 +938,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -790,7 +966,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 21,
             port: port_,
           );
         },
@@ -817,7 +993,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 22,
             port: port_,
           );
         },
@@ -844,7 +1020,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 23,
             port: port_,
           );
         },
@@ -871,7 +1047,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 20,
+            funcId: 24,
             port: port_,
           );
         },
@@ -898,7 +1074,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 25,
             port: port_,
           );
         },
@@ -1028,6 +1204,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         );
       case 5:
         return AudioEvent_Transmitting(dco_decode_bool(raw[1]));
+      case 6:
+        return AudioEvent_TunnelVoice(dco_decode_list_prim_u_8_strict(raw[1]));
+      case 7:
+        return AudioEvent_CryptResync();
+      case 8:
+        return AudioEvent_VoiceRoute(dco_decode_bool(raw[1]));
       default:
         throw Exception("unreachable");
     }
@@ -1368,6 +1550,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case 5:
         var var_field0 = sse_decode_bool(deserializer);
         return AudioEvent_Transmitting(var_field0);
+      case 6:
+        var var_field0 = sse_decode_list_prim_u_8_strict(deserializer);
+        return AudioEvent_TunnelVoice(var_field0);
+      case 7:
+        return AudioEvent_CryptResync();
+      case 8:
+        var var_field0 = sse_decode_bool(deserializer);
+        return AudioEvent_VoiceRoute(var_field0);
       default:
         throw UnimplementedError('');
     }
@@ -1788,6 +1978,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       case AudioEvent_Transmitting(field0: final field0):
         sse_encode_i_32(5, serializer);
         sse_encode_bool(field0, serializer);
+      case AudioEvent_TunnelVoice(field0: final field0):
+        sse_encode_i_32(6, serializer);
+        sse_encode_list_prim_u_8_strict(field0, serializer);
+      case AudioEvent_CryptResync():
+        sse_encode_i_32(7, serializer);
+      case AudioEvent_VoiceRoute(field0: final field0):
+        sse_encode_i_32(8, serializer);
+        sse_encode_bool(field0, serializer);
     }
   }
 
@@ -2079,6 +2277,23 @@ class RustAudioEngineImpl extends RustOpaque implements RustAudioEngine {
   Future<void> disconnect() =>
       RustLib.instance.api.crateApiClientRustAudioEngineDisconnect(that: this);
 
+  /// How far we are with what we send, for a server that lost track.
+  Future<Uint8List?> encryptNonce() => RustLib.instance.api
+      .crateApiClientRustAudioEngineEncryptNonce(that: this);
+
+  /// Voice that came over the control connection instead of UDP. An empty
+  /// payload only ends what this person said.
+  void feedTunnelledVoice({
+    required int sessionId,
+    required List<int> payload,
+    required bool isLast,
+  }) => RustLib.instance.api.crateApiClientRustAudioEngineFeedTunnelledVoice(
+    that: this,
+    sessionId: sessionId,
+    payload: payload,
+    isLast: isLast,
+  );
+
   Stream<AudioEvent> getEventStream() => RustLib.instance.api
       .crateApiClientRustAudioEngineGetEventStream(that: this);
 
@@ -2104,6 +2319,24 @@ class RustAudioEngineImpl extends RustOpaque implements RustAudioEngine {
 
   Future<void> setConfig({required MumbleConfig config}) => RustLib.instance.api
       .crateApiClientRustAudioEngineSetConfig(that: this, config: config);
+
+  /// The server handed out new keys while connected.
+  Future<void> setCryptKeys({
+    required List<int> key,
+    required List<int> encryptNonce,
+    required List<int> decryptNonce,
+  }) => RustLib.instance.api.crateApiClientRustAudioEngineSetCryptKeys(
+    that: this,
+    key: key,
+    encryptNonce: encryptNonce,
+    decryptNonce: decryptNonce,
+  );
+
+  /// The server's answer to `CryptResync`.
+  Future<void> setDecryptNonce({required List<int> nonce}) => RustLib
+      .instance
+      .api
+      .crateApiClientRustAudioEngineSetDecryptNonce(that: this, nonce: nonce);
 
   Future<void> setEchoCancellation({required bool enabled}) =>
       RustLib.instance.api.crateApiClientRustAudioEngineSetEchoCancellation(

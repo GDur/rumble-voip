@@ -24,6 +24,12 @@ pub enum AudioEvent {
     EchoLevels(EchoReading),
     /// Your own voice started or stopped going out.
     Transmitting(bool),
+    /// Voice packet for the control connection, as UDP does not get through.
+    TunnelVoice(Vec<u8>),
+    /// Ask the server for its nonce: what it sends can no longer be read.
+    CryptResync,
+    /// Voice goes over UDP from now on (true) or the control connection.
+    VoiceRoute(bool),
 }
 
 /// Levels of the last half second, in dB below full scale (-90 is silence).
@@ -81,6 +87,9 @@ pub struct RustAudioEngine {
     event_sink: Arc<std::sync::Mutex<Option<StreamSink<AudioEvent>>>>,
     voice_cmd_tx:
         Arc<Mutex<Option<tokio::sync::mpsc::Sender<crate::mumble::net::voice::VoiceCommand>>>>,
+    /// Where voice from the control connection goes, while connected.
+    voice_in:
+        Arc<std::sync::Mutex<Option<crossbeam_channel::Sender<crate::mumble::dsp::IncomingAudio>>>>,
     ptt_active: Arc<std::sync::atomic::AtomicBool>,
     mic_muted: Arc<std::sync::atomic::AtomicBool>,
     current_rms: Arc<std::sync::atomic::AtomicU32>,
@@ -115,6 +124,7 @@ impl RustAudioEngine {
             )),
             event_sink: Arc::new(std::sync::Mutex::new(None)),
             voice_cmd_tx: Arc::new(Mutex::new(None)),
+            voice_in: Arc::new(std::sync::Mutex::new(None)),
             voice_restart: Arc::new(std::sync::atomic::AtomicU32::new(0)),
             connection_test: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             ptt_active: Arc::new(std::sync::atomic::AtomicBool::new(false)),
@@ -203,6 +213,7 @@ impl RustAudioEngine {
             let mut v_guard = self.voice_cmd_tx.lock().await;
             *v_guard = Some(v_tx);
         }
+        *self.voice_in.lock().unwrap() = Some(udp_tx.clone());
 
         let event_sink = self
             .event_sink
@@ -214,6 +225,7 @@ impl RustAudioEngine {
         let host_clone = host.clone();
         let port_clone = port;
         let voice_events = event_sink.clone();
+        let requests = event_sink.clone();
 
         self.runtime.spawn(async move {
             let channel = tokio::spawn(crate::mumble::net::voice::VoiceChannel::run(
@@ -222,6 +234,14 @@ impl RustAudioEngine {
                 v_rx,
                 network_rx,
                 udp_tx,
+                move |request| {
+                    use crate::mumble::net::voice::ControlRequest;
+                    let _ = requests.add(match request {
+                        ControlRequest::Tunnel(packet) => AudioEvent::TunnelVoice(packet),
+                        ControlRequest::Resync => AudioEvent::CryptResync,
+                        ControlRequest::Route { udp } => AudioEvent::VoiceRoute(udp),
+                    });
+                },
             ));
             // Without this channel nothing is sent or heard, so say why it ended.
             let failure = match channel.await {
@@ -339,6 +359,7 @@ impl RustAudioEngine {
         self.stop_connection_test();
         // Closes the microphone and the speaker
         self.audio.lock().unwrap().take();
+        self.voice_in.lock().unwrap().take();
         let v_tx_arc = self.voice_cmd_tx.clone();
         self.runtime.spawn(async move {
             let mut v_guard = v_tx_arc.lock().await;
@@ -348,6 +369,64 @@ impl RustAudioEngine {
                     .await;
             }
         });
+    }
+
+    /// Voice that came over the control connection instead of UDP. An empty
+    /// payload only ends what this person said.
+    #[frb(sync)]
+    pub fn feed_tunnelled_voice(&self, session_id: u32, payload: Vec<u8>, is_last: bool) {
+        use crate::mumble::dsp::IncomingAudio;
+        if let Some(voice) = IncomingAudio::received(session_id, &payload, is_last) {
+            if let Some(tx) = self.voice_in.lock().unwrap().as_ref() {
+                let _ = tx.try_send(voice);
+            }
+        }
+    }
+
+    /// How far we are with what we send, for a server that lost track.
+    pub async fn encrypt_nonce(&self) -> Option<Vec<u8>> {
+        let (answer, nonce) = tokio::sync::oneshot::channel();
+        self.command(crate::mumble::net::voice::VoiceCommand::GetEncryptNonce(
+            answer,
+        ))
+        .await;
+        nonce.await.ok().map(|nonce| nonce.to_vec())
+    }
+
+    /// The server's answer to `CryptResync`.
+    pub async fn set_decrypt_nonce(&self, nonce: Vec<u8>) {
+        if let Ok(nonce) = nonce.try_into() {
+            self.command(crate::mumble::net::voice::VoiceCommand::SetDecryptNonce(
+                nonce,
+            ))
+            .await;
+        }
+    }
+
+    /// The server handed out new keys while connected.
+    pub async fn set_crypt_keys(
+        &self,
+        key: Vec<u8>,
+        encrypt_nonce: Vec<u8>,
+        decrypt_nonce: Vec<u8>,
+    ) {
+        if let (Ok(key), Ok(encrypt), Ok(decrypt)) = (
+            key.try_into(),
+            encrypt_nonce.try_into(),
+            decrypt_nonce.try_into(),
+        ) {
+            self.command(crate::mumble::net::voice::VoiceCommand::UpdateCryptState(
+                key, encrypt, decrypt,
+            ))
+            .await;
+        }
+    }
+
+    async fn command(&self, command: crate::mumble::net::voice::VoiceCommand) {
+        let sender = self.voice_cmd_tx.lock().await.clone();
+        if let Some(sender) = sender {
+            let _ = sender.send(command).await;
+        }
     }
 
     pub fn set_config(&self, config: crate::mumble::config::MumbleConfig) {

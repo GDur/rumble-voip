@@ -84,6 +84,12 @@ impl IncomingAudio {
         Self { session_id, packet }
     }
 
+    /// Voice as it came from the network. None if it is longer than Opus allows.
+    pub fn received(session_id: u32, opus: &[u8], is_last: bool) -> Option<Self> {
+        let payload = heapless::Vec::from_slice(opus).ok()?;
+        Some(Self::new(session_id, AudioPacket::new(payload, is_last)))
+    }
+
     pub fn session_id(&self) -> u32 {
         self.session_id
     }
