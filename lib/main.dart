@@ -452,6 +452,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // Set while logging in again under a new name
   String? _reconnectingAs;
   final _volumePopoverController = ShadPopoverController();
+  ConnectivityService? _connectivity;
 
   @override
   void initState() {
@@ -467,7 +468,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       final mumbleService = Provider.of<MumbleService>(context, listen: false);
       mumbleService.addListener(_handlePttWarning);
-      
+      mumbleService.addListener(_showConnectionNotice);
+      _connectivity = Provider.of<ConnectivityService>(context, listen: false)
+        ..addListener(_handleNetworkChange);
+
       final hotkeyService = Provider.of<HotkeyService>(context, listen: false);
       hotkeyService.addListener(_handleHotkeyError);
     });
@@ -477,6 +481,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _removePttListener();
     _removeHotkeyListener();
+    _connectivity?.removeListener(_handleNetworkChange);
     super.dispose();
   }
 
@@ -484,6 +489,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       final mumbleService = Provider.of<MumbleService>(context, listen: false);
       mumbleService.removeListener(_handlePttWarning);
+      mumbleService.removeListener(_showConnectionNotice);
     } catch (_) {}
   }
 
@@ -509,6 +515,27 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     }
+  }
+
+  void _showConnectionNotice() {
+    if (!mounted) return;
+    final notice = Provider.of<MumbleService>(
+      context,
+      listen: false,
+    ).takeNotice();
+    if (notice == null) return;
+    ShadSonner.of(context).show(
+      ShadToast.destructive(
+        title: Text(notice.title),
+        description: Text(notice.message),
+        duration: const Duration(seconds: 10),
+      ),
+    );
+  }
+
+  void _handleNetworkChange() {
+    if (!mounted || _connectivity?.isOnline != true) return;
+    Provider.of<MumbleService>(context, listen: false).retryNow();
   }
 
   void _handleHotkeyError() {
@@ -834,6 +861,40 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  // Shown until we are back after the connection broke
+  Widget _buildConnectionLost(MumbleService service, MumbleServer server) {
+    final theme = ShadTheme.of(context);
+    return Center(
+      key: const ValueKey('connection-lost'),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 20),
+            Text(
+              'Connection lost',
+              style: theme.textTheme.large,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Reconnecting to ${server.name}...',
+              style: theme.textTheme.muted,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            ShadButton.outline(
+              onPressed: service.cancelReconnect,
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _handleConnectionError(Object e, MumbleServer server) {
     developer.log(
       'Connection Error to ${server.name}',
@@ -924,7 +985,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(width: 10),
                     const Text(
-                      'No internet connection. Waiting to reconnect...',
+                      'No internet connection',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 12,
@@ -984,6 +1045,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     );
+                  }
+                  final lost = mumbleService.reconnectingTo;
+                  if (lost != null) {
+                    return _buildConnectionLost(mumbleService, lost);
                   }
                   return _buildServerList(isSlim);
                 },

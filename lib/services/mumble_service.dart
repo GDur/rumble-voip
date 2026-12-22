@@ -50,6 +50,29 @@ enum MicWarning {
   noSound,
 }
 
+/// Something about the connection that you have to be told once
+class ConnectionNotice {
+  final String title;
+  final String message;
+  const ConnectionNotice(this.title, this.message);
+}
+
+/// A connection that broke, and what it takes to get back to where you were
+class _LostConnection {
+  final MumbleServer server;
+  final MumbleCertificate? certificate;
+  final int? channelId;
+  final bool muted;
+  final bool deafened;
+  const _LostConnection({
+    required this.server,
+    required this.certificate,
+    required this.channelId,
+    required this.muted,
+    required this.deafened,
+  });
+}
+
 class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   final RustAudioEngine _rustEngine;
   final DeviceLister _deviceLister;
@@ -97,6 +120,18 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   bool _audioInitialized = false;
   bool _echoCancellationEnabled = true;
 
+  // Set from the moment a connection breaks until we are back or give up
+  _LostConnection? _lost;
+  // This login is one of ours to get back, not one you asked for
+  bool _gettingBack = false;
+  bool _loggingIn = false;
+  bool _leaving = false;
+  Timer? _retryTimer;
+  int _retries = 0;
+  DateTime? _connectedAt;
+  MumbleCertificate? _certificate;
+  ConnectionNotice? _notice;
+
   // "My voice is not getting through" (reported by the audio engine).
   final VoiceDebugLog _voiceLog = VoiceDebugLog();
   String? _voiceProblem;
@@ -117,6 +152,16 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   bool get isConnected => _isConnected;
   MumbleServer? get currentServer => _currentServer;
+
+  /// The server we are trying to get back to after the connection broke
+  MumbleServer? get reconnectingTo => _isConnected ? null : _lost?.server;
+
+  /// What there is to say about the connection, once
+  ConnectionNotice? takeNotice() {
+    final notice = _notice;
+    _notice = null;
+    return notice;
+  }
 
   // Servers ban an address that logs in too often (by default 10 times in two
   // minutes), so name changes are spaced out
@@ -330,7 +375,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
             level: 1000,
           );
           _error = reason;
-          disconnect();
+          _connectionLost();
         },
         voiceProblem: _onVoiceProblem,
         transmitting: (sending) {
@@ -423,6 +468,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     // Overrides the remembered channel, to return after a reconnect
     int? joinChannelId,
   }) async {
+    if (!_gettingBack) _stopReconnecting();
+    final back = _lost;
     _error = null;
     _channels = [];
     _users.clear();
@@ -433,7 +480,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     _pushMuted = false;
     _muteButtonDownAt = null;
     _muteButtonUnmuted = false;
-    _messages.clear();
+    // You are still in the same conversation after a broken connection
+    if (back == null) _messages.clear();
     _selfSession = null;
     _targetChannelId = null;
     _trackedUserListeners.clear();
@@ -441,8 +489,10 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     notifyListeners();
 
     var loggedIn = false;
+    _loggingIn = true;
     try {
       _currentServer = server;
+      _certificate = certificate;
       SecurityContext? context;
       if (certificate != null) {
         context = SecurityContext();
@@ -458,6 +508,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         name: server.username,
         password: server.password.isEmpty ? null : server.password,
         context: context,
+        // Pings every 5 seconds, like the original client
+        pingTimeout: const Duration(seconds: 20),
       );
 
       // DebugGING for iOS resolution and connection
@@ -512,6 +564,14 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         debugPrint('Mumble: Target channel set: $_targetChannelId');
       }
 
+      // Before the microphone opens: whoever was muted has to stay muted
+      if (back != null && (back.muted || back.deafened)) {
+        _muteAsked = true;
+        if (back.muted) setMute(true);
+        if (back.deafened) setDeafen(true);
+        _syncUsers();
+      }
+
       // Hand over crypt keys to rust
       final crypt = _dumbleClient!.cryptState;
       if (!_audioInitialized) {
@@ -532,6 +592,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
           rethrow;
         }
       }
+      if (_dumbleClient == null) {
+        throw const SocketException('The server closed the connection');
+      }
 
       _syncChannels();
       _syncUsers();
@@ -539,22 +602,154 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       // Initial attempt (in case channels are already fully synced)
       _tryJoinTargetChannel();
 
+      _connectedAt = clockNow();
       _addSystemMessage('Connected.');
       notifyListeners();
     } catch (e) {
       // After the login, the server and the notification still count us as
       // being there, so leave properly
-      if (loggedIn) await disconnect();
+      if (loggedIn) await _leave();
       _error = e.toString();
       _isConnected = false;
       _currentServer = null;
       notifyListeners();
       rethrow;
+    } finally {
+      _loggingIn = false;
     }
   }
 
-  Future<void> disconnect() async {
+  Future<void> disconnect() {
+    _stopReconnecting();
+    return _leave();
+  }
+
+  // --- Getting back after the connection broke ---
+
+  // Slow enough that a server does not take it for an attack: Mumble's default
+  // is to ban whoever connects 10 times within 2 minutes.
+  static const _retryDelays = [
+    Duration(seconds: 2),
+    Duration(seconds: 5),
+    Duration(seconds: 10),
+    Duration(seconds: 20),
+    Duration(seconds: 30),
+  ];
+
+  /// A connection that held this long was a good one
+  static const _stableAfter = Duration(minutes: 1);
+
+  Future<void> _connectionLost() async {
+    if (!_isConnected || _leaving) return;
+    // The login that is still running fails by itself, and says so
+    if (_loggingIn) return _leave();
+
+    final me = self;
+    final since = _connectedAt;
+    if (since == null || clockNow().difference(since) >= _stableAfter) {
+      _retries = 0;
+    }
+    _lost = _LostConnection(
+      server: _currentServer!,
+      certificate: _certificate,
+      channelId: me?.channelId,
+      muted: isMuted,
+      deafened: isDeafened,
+    );
+    _addSystemMessage('Connection lost.');
+    await _leave();
+    _planRetry();
+  }
+
+  // Kicked or banned, so coming back by ourselves would be rude
+  void _removedFromServer(dumble.User? actor, String? reason, bool ban) {
+    final by = actor?.name == null ? '' : ' by ${actor!.name}';
+    _notice = ConnectionNotice(
+      ban ? 'You were banned$by' : 'You were removed from the server$by',
+      reason == null || reason.isEmpty ? 'No reason was given.' : reason,
+    );
+    disconnect();
+  }
+
+  void _planRetry() {
+    if (_lost == null) return;
+    final delay = _retryDelays[_retries.clamp(0, _retryDelays.length - 1)];
+    _retryTimer?.cancel();
+    _retryTimer = Timer(delay, _getBack);
+    notifyListeners();
+  }
+
+  Future<void> _getBack() async {
+    final lost = _lost;
+    if (lost == null) return;
+    _retryTimer?.cancel();
+    if (!startConnecting()) return _planRetry();
+    _retries++;
+    _gettingBack = true;
+    try {
+      Object? error;
+      try {
+        await connect(
+          lost.server,
+          certificate: lost.certificate,
+          joinChannelId: lost.channelId,
+        );
+      } catch (e) {
+        error = e;
+        debugPrint('[MumbleService] Reconnect $_retries failed: $e');
+      }
+
+      if (_lost != lost) {
+        // Cancelled in the meantime
+        await _leave();
+      } else if (error == null) {
+        _lost = null;
+      } else if (_isRefusal(error)) {
+        _notice = ConnectionNotice(
+          'Could not reconnect to ${lost.server.name}',
+          (error is dumble.RejectException ? error.reason : null) ??
+              'The server refused the login.',
+        );
+        await disconnect();
+      } else {
+        _planRetry();
+      }
+    } finally {
+      _gettingBack = false;
+      endConnecting();
+    }
+  }
+
+  // Trying again would not change the answer. The name can still be taken by
+  // your own broken connection, which the server drops after a while.
+  static bool _isRefusal(Object error) =>
+      error is dumble.RejectException &&
+      error.rejectType != dumble.RejectType.usernameInUse &&
+      error.rejectType != dumble.RejectType.serverFull;
+
+  /// Tries now instead of waiting, for when the network is back
+  void retryNow() {
+    if (_lost != null && !_gettingBack) _getBack();
+  }
+
+  void cancelReconnect() {
+    if (_lost == null) return;
+    // A login that is under way ends itself when it sees this
+    final running = _gettingBack;
+    _stopReconnecting();
+    if (!running) _leave();
+    notifyListeners();
+  }
+
+  void _stopReconnecting() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _lost = null;
+  }
+
+  Future<void> _leave() async {
     developer.log('MumbleService: Disconnecting...', name: 'MumbleService');
+    _leaving = true;
     echoReadout.close();
     connectionTest.close();
     try {
@@ -569,9 +764,11 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         name: 'MumbleService',
       );
     } finally {
-      // Stop background service
-      await BackgroundService.stop();
+      // Kept while we try to get back: Android does not let an app start it
+      // again from the background
+      if (_lost == null) await BackgroundService.stop();
 
+      _leaving = false;
       _isConnected = false;
       _currentServer = null;
       _selfSession = null;
@@ -653,7 +850,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   @override
   void onDone() {
-    disconnect();
+    _connectionLost();
   }
 
   @override
@@ -666,7 +863,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
       level: 1000,
     );
     _error = error.toString();
-    disconnect();
+    _connectionLost();
   }
 
   @override
@@ -1185,6 +1382,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   void dispose() {
     _audioEventSubscription?.cancel();
     _deviceTimer?.cancel();
+    _retryTimer?.cancel();
     connectionTest.dispose();
     _pttStartTimer?.cancel();
     _pttHoldTimer?.cancel();
@@ -1228,6 +1426,10 @@ class _GenericUserListener with dumble.UserListener {
     String? reason,
     bool? ban,
   ) {
+    if (user.session == service._selfSession) {
+      service._removedFromServer(actor, reason, ban ?? false);
+      return;
+    }
     service._trackedUserListeners.remove(user.session);
     service._syncUsers();
   }
