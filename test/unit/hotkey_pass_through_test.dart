@@ -40,6 +40,7 @@ void main() {
   late _FakeMumble mumble;
   late List<MethodCall> native;
   late int kept;
+  late int renewed;
 
   setUpAll(setupTestDependencies);
 
@@ -72,13 +73,17 @@ void main() {
     );
     native = [];
     kept = 0;
+    renewed = 0;
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(_permissions, (call) async {
       native.add(call);
       return call.method == 'checkAccessibility' ? true : null;
     });
     messenger.setMockMethodCallHandler(_package, (call) async {
-      if (call.method == 'unregisterAll') kept = 0;
+      if (call.method == 'unregisterAll') {
+        kept = 0;
+        renewed++;
+      }
       if (call.method == 'register') kept++;
       return true;
     });
@@ -154,6 +159,31 @@ void main() {
     await settings.setHideEmptyChannels(true);
     await tester.pumpAndSettle();
     await press(tester, _v, 'up', _shift);
+    expect(mumble.calls, ['talk', 'stop']);
+    service.dispose();
+    await tester.pumpAndSettle();
+  });
+
+  testOnMac('only a changed hotkey is registered anew', (tester) async {
+    final service = await start(tester, [
+      hotkey(HotkeyAction.pushToTalk, PhysicalKeyboardKey.keyV),
+    ]);
+    expect(renewed, 1);
+    // As when you move to another channel while you talk
+    await press(tester, _v, 'down');
+    await settings.setLastServerJson('{}');
+    await tester.pumpAndSettle();
+    expect(renewed, 1);
+    expect(mumble.calls, ['talk']);
+
+    // Whoever changes the key itself is not left talking
+    await settings.updateHotkeyBinding(
+      0,
+      hotkey(HotkeyAction.pushToTalk, PhysicalKeyboardKey.f5, suppress: true),
+    );
+    await tester.pumpAndSettle();
+    expect(renewed, 2);
+    expect(kept, 1);
     expect(mumble.calls, ['talk', 'stop']);
     service.dispose();
     await tester.pumpAndSettle();

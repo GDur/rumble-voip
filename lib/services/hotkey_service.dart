@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi' hide Size;
 import 'dart:math';
 
@@ -100,12 +101,29 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
       await _updateWindowsNativeHotkeys();
     }
 
+    _registered = _hotkeySettings();
     _updateHotKey();
-    _settingsService.addListener(_updateHotKey);
+    _settingsService.addListener(_onSettingsChanged);
+  }
 
-    if (defaultTargetPlatform == TargetPlatform.windows) {
-      _settingsService.addListener(_updateWindowsNativeHotkeys);
-    }
+  String? _registered;
+
+  String _hotkeySettings() => jsonEncode([
+    _settingsService.pttKey.name,
+    _settingsService.pttSuppress,
+    _settingsService.hotkeyBindings,
+  ]);
+
+  // The system does not tell us about letting go of a key that was registered
+  // anew in between, and other settings are saved while you talk.
+  void _onSettingsChanged() {
+    final wanted = _hotkeySettings();
+    if (wanted == _registered) return;
+    _registered = wanted;
+    _windowsDown.clear();
+    _held.keys.toList().forEach(_letGo);
+    _updateHotKey();
+    _updateWindowsNativeHotkeys();
   }
 
   Future<void> _updateWindowsNativeHotkeys() async {
@@ -332,7 +350,6 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _registerHotkeys() async {
     final settings = _settingsService;
-    final mumbleService = _mumbleService;
 
     // hotkey_manager doesn't support Android/iOS. Skip to avoid MissingPluginException.
     if (defaultTargetPlatform == TargetPlatform.android ||
@@ -359,8 +376,10 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
           try {
             await hotKeyManager.register(
               hotKey,
-              keyDownHandler: (_) => mumbleService.startPushToTalk(),
-              keyUpHandler: (_) => mumbleService.stopPushToTalk(),
+              keyDownHandler: (_) =>
+                  _handleAction(HotkeyAction.pushToTalk, true, key),
+              keyUpHandler: (_) =>
+                  _handleAction(HotkeyAction.pushToTalk, false, key),
             );
           } catch (e) {
             _registrationError = 'Could not register PTT key: $e';
@@ -799,10 +818,7 @@ class HotkeyService extends ChangeNotifier with WidgetsBindingObserver {
     } else if (defaultTargetPlatform == TargetPlatform.macOS) {
       _permissionsChannel.invokeMethod('watchKeys', <int>[]).ignore();
     }
-    _settingsService.removeListener(_updateHotKey);
-    if (defaultTargetPlatform == TargetPlatform.windows) {
-      _settingsService.removeListener(_updateWindowsNativeHotkeys);
-    }
+    _settingsService.removeListener(_onSettingsChanged);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
