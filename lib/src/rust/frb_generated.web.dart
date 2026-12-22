@@ -11,6 +11,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
 import 'mumble/config.dart';
+import 'mumble/dsp/chime.dart';
 import 'mumble/hardware/audio.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated_web.dart';
 
@@ -84,6 +85,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  Chime dco_decode_chime(dynamic raw);
 
   @protected
   EchoReading dco_decode_echo_reading(dynamic raw);
@@ -213,6 +217,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  Chime sse_decode_chime(SseDeserializer deserializer);
 
   @protected
   EchoReading sse_decode_echo_reading(SseDeserializer deserializer);
@@ -357,6 +364,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_chime(Chime self, SseSerializer serializer);
 
   @protected
   void sse_encode_echo_reading(EchoReading self, SseSerializer serializer);

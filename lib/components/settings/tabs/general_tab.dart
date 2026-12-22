@@ -1,9 +1,12 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:rumble/services/settings_service.dart';
 import 'package:rumble/services/overlay_ptt_service.dart';
 import 'package:rumble/components/rumble_tooltip.dart';
+import 'package:rumble/components/settings/setting_help.dart';
 import 'package:rumble/components/settings/settings_section.dart';
 
 // Component: general-tab
@@ -166,6 +169,46 @@ class GeneralTab extends StatelessWidget {
                   ),
                 ],
               ),
+            ],
+          ),
+          SettingsSection(
+            title: 'Sounds and notifications',
+            children: [
+              SettingLabel(
+                title: 'Sounds',
+                help: const SettingHelp(
+                  'A short sound when someone comes into your channel or '
+                  'leaves it, when a message arrives, and when you mute '
+                  'yourself. Only you hear them.',
+                ),
+                trailing: ShadSwitch(
+                  key: const ValueKey('sounds'),
+                  value: settings.sounds,
+                  onChanged: (val) {
+                    settings.setSounds(val);
+                    onUpdate(() {});
+                  },
+                ),
+              ),
+              if (!Platform.isIOS) ...[
+                const SizedBox(height: 12),
+                SettingLabel(
+                  title: 'Tell me about chat messages',
+                  help: const SettingHelp(
+                    'While you look at another app. On Windows the button in '
+                    'the taskbar blinks, elsewhere a notification says who '
+                    'wrote.',
+                  ),
+                  trailing: ShadSwitch(
+                    key: const ValueKey('chat-notifications'),
+                    value: settings.chatNotifications,
+                    onChanged: (val) {
+                      settings.setChatNotifications(val);
+                      onUpdate(() {});
+                    },
+                  ),
+                ),
+              ],
             ],
           ),
           if (OverlayPttService.isSupported)

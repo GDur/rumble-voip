@@ -16,6 +16,7 @@ import 'package:rumble/services/voice_debug_log.dart';
 import 'package:rumble/services/voice_tunnel.dart';
 import 'package:rumble/src/rust/api/client.dart';
 import 'package:rumble/src/rust/mumble/config.dart';
+import 'package:rumble/src/rust/mumble/dsp/chime.dart';
 import 'package:rumble/src/rust/mumble/hardware/audio.dart';
 import 'package:rumble/utils/html_utils.dart';
 import 'package:dumble/dumble.dart' as dumble;
@@ -133,6 +134,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   MumbleServer? _currentServer;
   int? _targetChannelId;
   void Function(MumbleServer)? onServerUpdated;
+
+  /// Someone else wrote something
+  void Function(ChatMessage)? onMessageReceived;
   bool _audioInitialized = false;
   bool _echoCancellationEnabled = true;
 
@@ -889,6 +893,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     );
     if (message.actor?.session != _selfSession) {
       _unreadMessagesCount++;
+      _play(Chime.message);
+      onMessageReceived?.call(_messages.last);
     }
     notifyListeners();
   }
@@ -1055,6 +1061,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   void _syncUsers() {
     if (_dumbleClient == null) return;
 
+    final before = _whoIsWhere();
     _users.clear();
     final allUsers = _dumbleClient!.getUsers();
 
@@ -1090,6 +1097,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
     _applyMicMuted(selfFromMap);
     _applyUserVolumes();
+    _announceArrivals(before);
 
     notifyListeners();
 
@@ -1128,6 +1136,28 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         onServerUpdated?.call(_currentServer!);
       }
     }
+  }
+
+  // Channels by session
+  Map<int, int> _whoIsWhere() => {
+    for (final user in _users.values) user.session: user.channelId,
+  };
+
+  /// A sound when someone comes into your channel or leaves it. Not when you
+  /// are the one who moves.
+  void _announceArrivals(Map<int, int> before) {
+    if (_loggingIn) return;
+    final after = _whoIsWhere();
+    final here = after[_selfSession];
+    if (here == null || before[_selfSession] != here) return;
+    bool anyoneOnlyIn(Map<int, int> one, Map<int, int> other) => one.entries
+        .any((user) => user.value == here && other[user.key] != here);
+    if (anyoneOnlyIn(after, before)) _play(Chime.joined);
+    if (anyoneOnlyIn(before, after)) _play(Chime.left);
+  }
+
+  void _play(Chime chime) {
+    if (_micWatched && _settings.sounds) _rustEngine.playChime(chime: chime);
   }
 
   void sendDebugLinks() {
@@ -1350,6 +1380,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     final isCurrentlyMuted = _dumbleClient!.self.selfMute ?? false;
     _muteAsked = !isCurrentlyMuted;
     _dumbleClient!.self.setSelfMute(mute: !isCurrentlyMuted);
+    _play(isCurrentlyMuted ? Chime.switchedOn : Chime.switchedOff);
     _syncUsers(); // Immediate local sync for snappy UI
   }
 
@@ -1412,6 +1443,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     final isCurrentlyDeaf = _dumbleClient!.self.selfDeaf ?? false;
     _muteAsked = !isCurrentlyDeaf;
     _dumbleClient!.self.setSelfDeaf(deaf: !isCurrentlyDeaf);
+    _play(isCurrentlyDeaf ? Chime.switchedOn : Chime.switchedOff);
     _syncUsers(); // Immediate local sync for snappy UI
   }
 

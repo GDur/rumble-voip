@@ -1,5 +1,6 @@
 use crate::api::client::AudioEvent;
 use crate::mumble::config::MumbleConfig;
+use crate::mumble::dsp::chime::ChimePlayer;
 use crate::mumble::dsp::user_stream::UserVoiceStream;
 use crate::mumble::dsp::{INTERNAL_FRAME_MS, INTERNAL_FRAME_SIZE, INTERNAL_SAMPLE_RATE};
 use sonora::config::GainController2;
@@ -18,6 +19,7 @@ pub struct PlaybackMixer {
     users: HashMap<u32, UserVoiceStream>,
     // How loud each of them is set. Streams come and go with every sentence.
     volumes: HashMap<u32, f32>,
+    pub chimes: ChimePlayer,
     // Optional resampler if the hardware output rate differs from 48kHz.
     resampler: Option<PushSincResampler>,
     // Audio processing module for the mixed render signal.
@@ -54,6 +56,7 @@ impl PlaybackMixer {
         Self {
             users: HashMap::with_capacity(64),
             volumes: HashMap::new(),
+            chimes: ChimePlayer::default(),
             resampler,
             apm,
             global_volume,
@@ -127,8 +130,10 @@ impl PlaybackMixer {
             }
         }
 
+        let chime = self.chimes.mix_into(&mut mixed_pcm_48k);
+
         // Return silence if no users are contributing audio.
-        if active_users == 0 {
+        if active_users == 0 && !chime {
             let aec_ref = [0.0f32; INTERNAL_FRAME_SIZE];
             // Since we're silence, the processed_pcm_48k should also just be considered empty
             return (&SILENCE[..self.output_samples_per_frame], aec_ref);
