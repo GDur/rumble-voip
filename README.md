@@ -1,6 +1,6 @@
 # Rumble | Mumble Reloaded
 
-**Rumble** is a **free and open-source** alternative Mumble client designed to bring a modern UI/UX to the rock-solid Mumble protocol.
+**Rumble** is a **free** alternative Mumble client with public source code, designed to bring a modern UI/UX to the rock-solid Mumble protocol.
 
 <img src="docs/assets/desktop_row.png" width="100%" alt="Desktop examples">
 <img src="docs/assets/mobile_row.png" width="100%" alt="Mobile examples">
@@ -29,7 +29,7 @@ The download links always point to the newest release. Release notes and older v
 ## Why Rumble?
 
 - **Modern UI/UX**: A fresh, high-quality interface.
-- **Free and Open Source**: No hidden fees, no trackers, and no proprietary lock-in. Just a pure community-driven project.
+- **Free, With Public Source Code**: No hidden fees and no trackers. Every version becomes open source (MIT) two years after its release, see [License](#license).
 
 - **Cross-Platform**: Built to work everywhere. One codebase, one experience.
 
@@ -112,6 +112,12 @@ If you update `assets/icon.png`, you can regenerate all app icons and splash scr
 ```bash
 ./scripts/update_branding.sh
 ```
+
+## License
+
+Rumble is free to use under the [Functional Source License, Version 1.1, MIT Future License](LICENSE.md) (FSL-1.1-MIT). You may use, modify and share it for any purpose except a competing commercial product or service. Two years after its release, each version also becomes available under the MIT license, which is open source.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for contributions and [NOTICE.md](NOTICE.md) for notices.
 
 ## Disclaimer & No Warranty
 
