@@ -4,6 +4,9 @@ use rand::RngExt;
 
 pub const KEY_SIZE: usize = 16;
 pub const BLOCK_SIZE: usize = 16;
+/// How far to look for your place again after lost packets, in rounds of 256:
+/// about five minutes of one person talking.
+const CATCH_UP_ROUNDS: u128 = 64;
 
 pub struct CryptState {
     key: [u8; KEY_SIZE],
@@ -81,6 +84,8 @@ impl CryptState {
         let saved_nonce = self.decrypt_nonce;
         let mut late = false;
         let mut lost = 0i32;
+        // Decrypting overwrites the buffer, which a second try needs
+        let cipher = buf.to_vec();
 
         if (self.decrypt_nonce.wrapping_add(1) as u8) == nonce_0 {
             self.decrypt_nonce = self.decrypt_nonce.wrapping_add(1);
@@ -97,14 +102,15 @@ impl CryptState {
                 late = true;
                 lost = -1;
             } else {
-                return Err(DecryptError::Late);
+                self.decrypt_nonce = saved_nonce;
+                return self.catch_up(header, &cipher, buf, DecryptError::Late);
             }
         }
 
         let tag = self.ocb_decrypt(buf);
         if tag.to_be_bytes()[0..3] != header[1..4] {
             self.decrypt_nonce = saved_nonce;
-            return Err(DecryptError::Mac);
+            return self.catch_up(header, &cipher, buf, DecryptError::Mac);
         }
 
         self.decrypt_history[nonce_0 as usize] = (self.decrypt_nonce >> 8) as u8;
@@ -116,6 +122,35 @@ impl CryptState {
         self.lost = (self.lost as i32 + lost) as u32;
 
         Ok(())
+    }
+
+    /// The header holds only the nonce's last byte, so it cannot tell that more
+    /// than 127 packets were lost. Looks ahead for the nonce whose tag fits.
+    fn catch_up(
+        &mut self,
+        header: [u8; 4],
+        cipher: &[u8],
+        buf: &mut [u8],
+        failure: DecryptError,
+    ) -> Result<(), DecryptError> {
+        let saved_nonce = self.decrypt_nonce;
+        // The next nonce that ends in the header's byte
+        let step = match header[0].wrapping_sub(saved_nonce as u8) {
+            0 => 256,
+            step => u128::from(step),
+        };
+        for round in 0..CATCH_UP_ROUNDS {
+            self.decrypt_nonce = saved_nonce.wrapping_add(step + round * 256);
+            buf.copy_from_slice(cipher);
+            if self.ocb_decrypt(buf).to_be_bytes()[0..3] == header[1..4] {
+                self.decrypt_history[header[0] as usize] = (self.decrypt_nonce >> 8) as u8;
+                self.good += 1;
+                self.lost = self.lost.wrapping_add((step + round * 256 - 1) as u32);
+                return Ok(());
+            }
+        }
+        self.decrypt_nonce = saved_nonce;
+        Err(failure)
     }
 
     fn aes_encrypt(&self, block: u128) -> u128 {
@@ -204,4 +239,81 @@ fn s2(block: u128) -> u128 {
     let rot = block.rotate_left(1);
     let carry = rot & 1;
     rot ^ (carry * 0x86)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VOICE: &[u8] = b"a packet of voice";
+
+    /// The server's state and yours, for what the server sends you.
+    fn pair() -> (CryptState, CryptState) {
+        let server = CryptState::new([7; 16], [250; 16], [0; 16]);
+        let client = CryptState::new([7; 16], [0; 16], [250; 16]);
+        (server, client)
+    }
+
+    fn send(server: &mut CryptState) -> ([u8; 4], Vec<u8>) {
+        let mut data = VOICE.to_vec();
+        let header = server.encrypt(&mut data, VOICE.len());
+        (header, data)
+    }
+
+    fn receive(client: &mut CryptState, (header, mut data): ([u8; 4], Vec<u8>)) -> bool {
+        client.decrypt(header, &mut data).is_ok() && data == VOICE
+    }
+
+    /// A few seconds of bad network must not leave you deaf until you reconnect.
+    #[test]
+    fn keeps_hearing_after_lost_packets() {
+        let mut deaf = Vec::new();
+        for lost in [1, 100, 127, 128, 150, 226, 240, 255, 256, 300, 1000, 10_000] {
+            let (mut server, mut client) = pair();
+            for _ in 0..600 {
+                assert!(receive(&mut client, send(&mut server)));
+            }
+            for _ in 0..lost {
+                send(&mut server);
+            }
+            // A few packets may go by while it finds its place again
+            let heard = (0..50)
+                .filter(|_| receive(&mut client, send(&mut server)))
+                .count();
+            if heard < 20 {
+                deaf.push(lost);
+            }
+        }
+        assert!(
+            deaf.is_empty(),
+            "deaf for good after losing {deaf:?} packets"
+        );
+    }
+
+    #[test]
+    fn a_late_packet_is_heard_once() {
+        let (mut server, mut client) = pair();
+        let (first, second, third) = (send(&mut server), send(&mut server), send(&mut server));
+        assert!(receive(&mut client, first.clone()));
+        assert!(receive(&mut client, third.clone()));
+        assert!(receive(&mut client, second.clone()));
+        assert!(!receive(&mut client, second));
+        assert!(!receive(&mut client, first));
+        assert!(!receive(&mut client, third));
+        assert!(receive(&mut client, send(&mut server)));
+    }
+
+    #[test]
+    fn a_very_late_or_forged_packet_changes_nothing() {
+        let (mut server, mut client) = pair();
+        let old = send(&mut server);
+        for _ in 0..300 {
+            assert!(receive(&mut client, send(&mut server)));
+        }
+        assert!(!receive(&mut client, old));
+        let (mut header, data) = send(&mut server);
+        header[1] ^= 1;
+        assert!(!receive(&mut client, (header, data)));
+        assert!(receive(&mut client, send(&mut server)));
+    }
 }
