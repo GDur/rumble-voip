@@ -1,3 +1,4 @@
+import AVFoundation
 import Cocoa
 import FlutterMacOS
 import window_manager
@@ -27,6 +28,11 @@ class MainFlutterWindow: NSWindow {
         result(nil)
       } else if call.method == "getAppPath" {
         result(Bundle.main.bundlePath)
+      } else if call.method == "requestMicrophone" {
+        // Asks only the first time; later it answers with what was chosen
+        AVCaptureDevice.requestAccess(for: .audio) { granted in
+          DispatchQueue.main.async { result(granted) }
+        }
       } else {
         result(FlutterMethodNotImplemented)
       }
