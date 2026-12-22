@@ -83,17 +83,26 @@ class _AddServerDialogState extends State<AddServerDialog> {
           onPressed: () {
             if (_formKey.currentState!.saveAndValidate()) {
               final username = _usernameController.text.trim();
+              final old = widget.server;
+              final port = int.tryParse(_portController.text) ?? 64738;
               final newServer = MumbleServer(
                 id: widget.server?.id,
                 name: _nameController.text.isEmpty
                     ? _hostController.text
                     : _nameController.text,
                 host: _hostController.text,
-                port: int.tryParse(_portController.text) ?? 64738,
+                port: port,
                 username: username,
                 password: _passwordController.text,
                 certificateId: _selectedCertificateId,
                 lastChannelId: widget.server?.lastChannelId,
+                // Another server must not get to know them
+                channelPasswords:
+                    old != null &&
+                        old.host == _hostController.text &&
+                        old.port == port
+                    ? old.channelPasswords
+                    : const {},
               );
 
               final provider = Provider.of<ServerProvider>(

@@ -78,6 +78,10 @@ class FakeMumbleServer {
   /// Voice that came over this connection instead of UDP
   final voice = <Uint8List>[];
 
+  /// Passwords of locked channels, and what you have shown so far
+  final channelPasswords = <int, String>{};
+  var _tokens = <String>[];
+
   /// Answers logins with this instead of letting them in
   proto.Reject? refuseWith;
 
@@ -98,12 +102,26 @@ class FakeMumbleServer {
       final message = messages.decode(packet);
       if (message is proto.Authenticate && message.hasUsername()) {
         logins.add(message);
+        _tokens = message.tokens;
         _answerLogin(out, message);
         if (refuseWith != null) _close(socket, out);
       } else if (message is proto.Ping) {
         out.add(messages.encode(proto.Ping()..timestamp = message.timestamp));
+      } else if (message is proto.Authenticate) {
+        _tokens = message.tokens;
       } else {
         received.add(message);
+        final password = message is proto.UserState && message.hasChannelId()
+            ? channelPasswords[message.channelId]
+            : null;
+        if (password != null && !_tokens.contains(password)) {
+          out.add(messages.encode(proto.PermissionDenied()
+            ..type = proto.PermissionDenied_DenyType.Permission
+            ..permission = 0x4
+            ..channelId = (message as proto.UserState).channelId
+            ..session = mySession));
+          return;
+        }
         // The server tells everybody, you included, what has changed
         if (message is proto.UserState) {
           out.add(messages.encode(message..session = mySession));
