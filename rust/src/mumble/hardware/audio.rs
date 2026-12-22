@@ -1,14 +1,18 @@
 use crate::mumble::config::{MumbleConfig, RbConsumer, RbProducer};
 use crate::mumble::dsp::INTERNAL_SAMPLE_RATE;
-use crate::mumble::hardware::devices::{android_label, faces};
+use crate::mumble::hardware::devices::{android_label, faces, outdated, Opened};
 use anyhow::{anyhow, Context};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use crossbeam_channel::Sender;
 use ringbuf::traits::{Consumer, Observer, Producer};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 
-#[derive(Debug, Clone)]
+/// Room for samples between the streams and the threads.
+pub const CAPTURE_RING: usize = 8192;
+pub const PLAYBACK_RING: usize = 32768;
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum AudioBufferSize {
     /// Use the operating system's default hardware buffer size.
     Default,
@@ -41,6 +45,11 @@ pub struct AudioBackend {
     /// alive when there is no input stream to wake it.
     #[allow(dead_code)]
     input_notify: Sender<()>,
+    input: Opened,
+    output: Opened,
+    buffers: (AudioBufferSize, AudioBufferSize),
+    /// A stream reported that its device is gone.
+    broken: Arc<AtomicBool>,
 }
 
 impl AudioBackend {
@@ -55,6 +64,64 @@ impl AudioBackend {
     pub fn input_error(&self) -> Option<&str> {
         self.input_error.as_deref()
     }
+
+    /// Whether the streams no longer fit the settings or the system.
+    pub fn is_outdated(&self, config: &MumbleConfig) -> bool {
+        if self.broken.load(Ordering::Relaxed) || self.buffers != buffer_sizes(config) {
+            return true;
+        }
+        let host = cpal::default_host();
+        outdated(
+            &self.input,
+            config.capture_device_id.as_deref(),
+            default_id(&host, true).as_deref(),
+            |id| is_present(&host, id, true),
+        ) || outdated(
+            &self.output,
+            config.playback_device_id.as_deref(),
+            default_id(&host, false).as_deref(),
+            |id| is_present(&host, id, false),
+        )
+    }
+}
+
+fn buffer_sizes(config: &MumbleConfig) -> (AudioBufferSize, AudioBufferSize) {
+    (
+        config.capture_hw_buffer_size.clone(),
+        config.playback_hw_buffer_size.clone(),
+    )
+}
+
+fn default_id(host: &cpal::Host, is_input: bool) -> Option<String> {
+    let device = if is_input {
+        host.default_input_device()
+    } else {
+        host.default_output_device()
+    };
+    device?.id().ok().map(|id| id.to_string())
+}
+
+fn is_present(host: &cpal::Host, id: &str, is_input: bool) -> bool {
+    select_device(host, id, is_input).is_ok()
+}
+
+fn opened(host: &cpal::Host, chosen: Option<&str>, is_input: bool) -> Opened {
+    Opened {
+        chosen: chosen.map(str::to_string),
+        default: default_id(host, is_input),
+        missing: chosen.is_some_and(|id| !is_present(host, id, is_input)),
+    }
+}
+
+/// Notes that a stream is of no use any more. Glitches are only logged.
+fn report(error: cpal::StreamError, direction: &str, broken: &AtomicBool) {
+    eprintln!("{direction} error: {error}");
+    if matches!(
+        error,
+        cpal::StreamError::DeviceNotAvailable | cpal::StreamError::StreamInvalidated
+    ) {
+        broken.store(true, Ordering::Relaxed);
+    }
 }
 
 pub fn setup_audio(
@@ -67,6 +134,9 @@ pub fn setup_audio(
     config: &MumbleConfig,
 ) -> anyhow::Result<AudioBackend> {
     let host = cpal::default_host();
+    let broken = Arc::new(AtomicBool::new(false));
+    let input_opened = opened(&host, config.capture_device_id.as_deref(), true);
+    let output_opened = opened(&host, config.playback_device_id.as_deref(), false);
 
     // Without a microphone the user can still listen.
     let keep_awake = input_notify.clone();
@@ -77,6 +147,7 @@ pub fn setup_audio(
         current_rms,
         input_gain,
         config,
+        broken.clone(),
     );
     let (input_stream, input_rate, input_error) = match input {
         Ok((stream, rate)) => (Some(SendStream(stream)), rate, None),
@@ -102,6 +173,7 @@ pub fn setup_audio(
         .resize(8192, 0.0)
         .expect("mono_buf_out resize failed");
 
+    let output_broken = broken.clone();
     let output_stream = output_device.build_output_stream(
         &output_config,
         move |data: &mut [f32], _| {
@@ -131,7 +203,7 @@ pub fn setup_audio(
             // Always notify the decode thread to top up the buffer.
             let _ = output_notify.try_send(());
         },
-        |e| eprintln!("Output error: {}", e),
+        move |e| report(e, "Output", &output_broken),
         None,
     )?;
 
@@ -144,6 +216,10 @@ pub fn setup_audio(
         output_rate,
         input_error,
         input_notify: keep_awake,
+        input: input_opened,
+        output: output_opened,
+        buffers: buffer_sizes(config),
+        broken,
     })
 }
 
@@ -155,6 +231,7 @@ fn open_input(
     current_rms: Arc<AtomicU32>,
     input_gain: Arc<AtomicU32>,
     config: &MumbleConfig,
+    broken: Arc<AtomicBool>,
 ) -> anyhow::Result<(cpal::Stream, u32)> {
     let input_device = open_device(host, config.capture_device_id.as_deref(), true)?;
     let mut input_config = input_device
@@ -207,7 +284,7 @@ fn open_input(
                 let _ = input_notify.try_send(());
             }
         },
-        |e| eprintln!("Input error: {}", e),
+        move |e| report(e, "Input", &broken),
         None,
     )?;
 

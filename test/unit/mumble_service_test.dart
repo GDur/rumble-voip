@@ -95,6 +95,12 @@ void main() {
     expect(service.voiceProblem, 'recovered');
     expect(service.voiceRestartPending, isFalse);
 
+    // A microphone opened anew takes back what was wrong with the old one.
+    events.add(const AudioEvent.voiceProblem('no_microphone', 'gone'));
+    events.add(const AudioEvent.voiceProblem('microphone_opened', ''));
+    await Future<void>.delayed(Duration.zero);
+    expect(service.voiceProblem, isNull);
+
     // The cause stays on screen when its follow-up warning arrives.
     events.add(const AudioEvent.voiceProblem('voice_channel', 'UDP failed'));
     events.add(const AudioEvent.voiceProblem('not_sent', 'sent=0'));

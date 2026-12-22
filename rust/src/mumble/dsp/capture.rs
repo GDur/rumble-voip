@@ -17,6 +17,7 @@ pub struct CapturePipeline {
     resampler: Option<PushSincResampler>,
     apm: AudioProcessing,
     encoder: OpusEncoder,
+    bitrate: u32,
     /// Some while speech decides what is sent.
     voice_gate: Option<VoiceGate>,
     /// How loud the microphone has to be for the gate to open, 0 for any.
@@ -88,6 +89,7 @@ impl CapturePipeline {
             resampler,
             apm,
             encoder,
+            bitrate: config.outgoing_audio_bitrate,
             voice_gate: None,
             voice_min_level: config.voice_min_level(),
             sending: false,
@@ -101,6 +103,15 @@ impl CapturePipeline {
             reference_energy: 0.0,
             reference_frames: 0,
         }
+    }
+
+    /// Takes over changed quality settings without starting anew.
+    pub fn set_encoding(&mut self, bitrate: u32, ms_per_packet: u32) {
+        if bitrate != self.bitrate {
+            self.bitrate = bitrate;
+            self.encoder.ctl(OPUS_SET_BITRATE_REQUEST, bitrate as i32);
+        }
+        self.outgoing_packet_sample_count = (INTERNAL_SAMPLE_RATE * ms_per_packet / 1000) as usize;
     }
 
     /// Input/output levels of the frames processed since the last call.
@@ -306,6 +317,21 @@ mod tests {
             s += (2.0 * std::f32::consts::PI * f * t).sin() / h as f32;
         }
         amp * env * s
+    }
+
+    #[test]
+    fn new_quality_settings_apply_without_a_restart() {
+        let config = MumbleConfig {
+            outgoing_audio_ms_per_packet: 20,
+            ..MumbleConfig::default()
+        };
+        let mut pipeline = CapturePipeline::new(48000, &config);
+        let (_reference, aec_rx) = crossbeam_channel::unbounded();
+        pipeline.push_pcm(&[0.1; 1920]);
+        assert_eq!(pipeline.process(true, &aec_rx).len(), 2);
+        pipeline.set_encoding(96_000, 40);
+        pipeline.push_pcm(&[0.1; 1920]);
+        assert_eq!(pipeline.process(true, &aec_rx).len(), 1);
     }
 
     /// Regression: sonora 0.1.0 panicked inside the echo canceller when its

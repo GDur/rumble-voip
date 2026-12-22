@@ -88,7 +88,8 @@ pub struct RustAudioEngine {
     input_gain: Arc<std::sync::atomic::AtomicU32>,
     vol_cmd_tx: crossbeam_channel::Sender<(u32, f32)>,
     vol_cmd_rx: crossbeam_channel::Receiver<(u32, f32)>,
-    _active_audio: Arc<Mutex<Option<crate::mumble::hardware::audio::AudioBackend>>>,
+    /// The audio streams of the current connection.
+    audio: Arc<std::sync::Mutex<Option<crate::mumble::hardware::supervisor::AudioSupervisor>>>,
     debug_inject_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     debug_record_tx: Arc<Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     voice_restart: Arc<std::sync::atomic::AtomicU32>,
@@ -120,7 +121,7 @@ impl RustAudioEngine {
             input_gain: Arc::new(std::sync::atomic::AtomicU32::new(1.0f32.to_bits())),
             vol_cmd_tx,
             vol_cmd_rx,
-            _active_audio: Arc::new(Mutex::new(None)),
+            audio: Arc::new(std::sync::Mutex::new(None)),
             debug_inject_tx: Arc::new(Mutex::new(None)),
             debug_record_tx: Arc::new(Mutex::new(None)),
         }
@@ -237,8 +238,8 @@ impl RustAudioEngine {
         let global_volume = self.global_volume.clone();
         let vol_cmd_rx = self.vol_cmd_rx.clone();
 
-        let rb_in = HeapRb::<f32>::new(8192);
-        let rb_out = HeapRb::<f32>::new(32768);
+        let rb_in = HeapRb::<f32>::new(crate::mumble::hardware::audio::CAPTURE_RING);
+        let rb_out = HeapRb::<f32>::new(crate::mumble::hardware::audio::PLAYBACK_RING);
         let (prod_in, cons_in) = rb_in.split();
         let (prod_out, cons_out) = rb_out.split();
 
@@ -248,10 +249,10 @@ impl RustAudioEngine {
         let audio_backend = crate::mumble::hardware::audio::setup_audio(
             prod_in,
             cons_out,
-            in_notify_tx,
-            out_notify_tx,
-            current_rms,
-            input_gain,
+            in_notify_tx.clone(),
+            out_notify_tx.clone(),
+            current_rms.clone(),
+            input_gain.clone(),
             &config,
         )
         .map_err(|e| e.to_string())?;
@@ -278,6 +279,19 @@ impl RustAudioEngine {
         let (aec_tx, aec_rx) =
             crossbeam_channel::bounded::<[f32; crate::mumble::dsp::INTERNAL_FRAME_SIZE]>(64);
 
+        let (capture_tx, capture_rx) = crossbeam_channel::unbounded();
+        let (playback_tx, playback_rx) = crossbeam_channel::unbounded();
+        let links = crate::mumble::hardware::supervisor::AudioLinks {
+            config: self.config.clone(),
+            input_notify: in_notify_tx,
+            output_notify: out_notify_tx,
+            current_rms,
+            input_gain,
+            capture: capture_tx,
+            playback: playback_tx,
+            events: event_sink.clone(),
+        };
+
         crate::mumble::dsp::spawn_encode_thread(
             cons_in,
             in_notify_rx,
@@ -291,6 +305,7 @@ impl RustAudioEngine {
             event_sink.clone(),
             self.voice_restart.clone(),
             has_input,
+            capture_rx,
         );
 
         crate::mumble::dsp::spawn_decode_thread(
@@ -304,15 +319,19 @@ impl RustAudioEngine {
             vol_cmd_rx,
             debug_record_tx,
             aec_tx,
+            playback_rx,
         );
 
-        let mut guard = self._active_audio.lock().await;
-        *guard = Some(audio_backend);
+        *self.audio.lock().unwrap() = Some(
+            crate::mumble::hardware::supervisor::AudioSupervisor::spawn(audio_backend, links),
+        );
 
         Ok(())
     }
 
     pub fn disconnect(&self) {
+        // Closes the microphone and the speaker
+        self.audio.lock().unwrap().take();
         let v_tx_arc = self.voice_cmd_tx.clone();
         self.runtime.spawn(async move {
             let mut v_guard = v_tx_arc.lock().await;

@@ -67,6 +67,8 @@ impl VoiceChannel {
 
         let socket_recv = socket.clone();
 
+        // The microphone's side closes when you leave, maybe before we are told
+        let mut mic_closed = false;
         loop {
             tokio::select! {
                 cmd = cmd_rx.recv() => {
@@ -79,7 +81,8 @@ impl VoiceChannel {
                 }
 
                 // Process outgoing network packets from encode thread
-                packet = network_rx.recv() => {
+                packet = network_rx.recv(), if !mic_closed => {
+                    mic_closed = packet.is_none();
                     if let Some(audio_packet) = packet {
                         let is_last = audio_packet.is_last();
                         let payload = VoicePacketPayload::Opus(audio_packet.payload().to_vec(), is_last);

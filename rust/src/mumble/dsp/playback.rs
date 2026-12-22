@@ -36,18 +36,7 @@ impl PlaybackMixer {
         _config: &MumbleConfig,
         global_volume: Arc<AtomicU32>,
     ) -> Self {
-        // Number of output samples corresponding to INTERNAL_FRAME_MS with the output sample rate.
-        let output_samples_per_frame =
-            (output_sample_rate as f32 * (INTERNAL_FRAME_MS as f32 / 1000.0)).ceil() as usize;
-
-        let resampler = if output_sample_rate != INTERNAL_SAMPLE_RATE {
-            Some(PushSincResampler::new(
-                INTERNAL_FRAME_SIZE,
-                output_samples_per_frame,
-            ))
-        } else {
-            None
-        };
+        let (output_samples_per_frame, resampler) = Self::resampling(output_sample_rate);
 
         let apm_config = Config {
             gain_controller2: Some(GainController2::default()),
@@ -69,6 +58,20 @@ impl PlaybackMixer {
             output_pcm_buffer: Box::new(heapless::Vec::new()),
             output_samples_per_frame,
         }
+    }
+
+    /// For a speaker that runs at another rate than the one before.
+    pub fn set_output_rate(&mut self, rate: u32) {
+        (self.output_samples_per_frame, self.resampler) = Self::resampling(rate);
+        self.output_pcm_buffer.clear();
+    }
+
+    /// Samples per frame at `rate`, and the resampler that makes them.
+    fn resampling(rate: u32) -> (usize, Option<PushSincResampler>) {
+        let samples = (rate as f32 * (INTERNAL_FRAME_MS as f32 / 1000.0)).ceil() as usize;
+        let resampler = (rate != INTERNAL_SAMPLE_RATE)
+            .then(|| PushSincResampler::new(INTERNAL_FRAME_SIZE, samples));
+        (samples, resampler)
     }
 
     pub fn get_user_mut(&mut self, session_id: u32) -> Option<&mut UserVoiceStream> {
@@ -152,5 +155,24 @@ impl PlaybackMixer {
             // If rates match, we can return the processed buffer directly.
             (&self.processed_pcm_48k, aec_ref)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_speaker_with_another_rate_gets_frames_of_its_size() {
+        let volume = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+        let mut mixer = PlaybackMixer::new(48000, &MumbleConfig::default(), volume);
+        mixer.get_or_insert_user(7);
+        mixer.set_output_rate(16000);
+        assert_eq!(mixer.output_samples_per_frame(), 160);
+        assert!(mixer.resampler.is_some());
+        assert!(mixer.get_user_mut(7).is_some(), "users survive the change");
+        mixer.set_output_rate(48000);
+        assert_eq!(mixer.output_samples_per_frame(), 480);
+        assert!(mixer.resampler.is_none());
     }
 }

@@ -236,8 +236,14 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   void _onVoiceProblem(String kind, String details) {
     _voiceLog.add('$kind $details ptt=$_isLocalPttActive');
-    // A dead voice channel also causes the later warnings: keep the cause.
-    if (_voiceProblem != 'voice_channel') _voiceProblem = kind;
+    if (kind == 'microphone_opened') {
+      // What was wrong with the microphone before is over with a new stream
+      const ofTheMic = {'no_microphone', 'no_mic_audio', 'suppressed'};
+      if (ofTheMic.contains(_voiceProblem)) _voiceProblem = null;
+    } else if (_voiceProblem != 'voice_channel') {
+      // A dead voice channel also causes the later warnings: keep the cause.
+      _voiceProblem = kind;
+    }
     _voiceRestartPending = false;
     notifyListeners();
   }

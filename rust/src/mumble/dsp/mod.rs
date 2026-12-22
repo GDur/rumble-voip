@@ -77,19 +77,33 @@ impl IncomingAudio {
     }
 }
 
+/// A microphone stream that replaces the one before.
+pub struct CaptureInput {
+    pub samples: RbConsumer,
+    pub rate: u32,
+    pub has_input: bool,
+}
+
+/// A speaker stream that replaces the one before.
+pub struct PlaybackOutput {
+    pub samples: RbProducer,
+    pub rate: u32,
+}
+
 pub fn spawn_encode_thread(
     mut cons_in: RbConsumer,
     input_notify: Receiver<()>,
     network_tx: tokio::sync::mpsc::Sender<AudioPacket>,
     ptt_active: Arc<AtomicBool>,
     mic_muted: Arc<AtomicBool>,
-    input_rate: u32,
+    mut input_rate: u32,
     config_arc: Arc<std::sync::Mutex<MumbleConfig>>,
     mut debug_inject_rx: tokio::sync::mpsc::Receiver<Vec<f32>>,
     aec_rx: Receiver<[f32; INTERNAL_FRAME_SIZE]>,
     event_sink: crate::frb_generated::StreamSink<AudioEvent>,
     restart_generation: Arc<AtomicU32>,
-    has_input: bool,
+    mut has_input: bool,
+    reopened: Receiver<CaptureInput>,
 ) {
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
@@ -119,6 +133,20 @@ pub fn spawn_encode_thread(
                 watchdog.restarted();
             }
 
+            // The microphone was opened again, maybe as another device.
+            if let Some(new) = reopened.try_iter().last() {
+                cons_in = new.samples;
+                input_rate = new.rate;
+                has_input = new.has_input;
+                let config = config_arc.lock().unwrap().clone();
+                last_aec = config.echo_cancellation_active();
+                pipeline = CapturePipeline::new(input_rate, &config);
+                while aec_rx.try_recv().is_ok() {}
+                // What was heard of the old device says nothing about this one
+                watchdog = VoiceWatchdog::default();
+                meter = EchoMeter::default();
+            }
+
             let mut tmp = [0.0; 2048];
             while cons_in.occupied_len() > 0 {
                 let popped = cons_in.pop_slice(&mut tmp);
@@ -141,6 +169,10 @@ pub fn spawn_encode_thread(
 
             let (mode, min_level) = {
                 let config = config_arc.lock().unwrap();
+                pipeline.set_encoding(
+                    config.outgoing_audio_bitrate,
+                    config.outgoing_audio_ms_per_packet,
+                );
                 (config.transmission_mode, config.voice_min_level())
             };
             pipeline.set_voice_min_level(min_level);
@@ -239,12 +271,13 @@ pub fn spawn_decode_thread(
     output_notify: Receiver<()>,
     udp_rx: Receiver<IncomingAudio>,
     event_sink: crate::frb_generated::StreamSink<AudioEvent>,
-    output_rate: u32,
+    mut output_rate: u32,
     config_arc: Arc<std::sync::Mutex<MumbleConfig>>,
     global_volume: Arc<AtomicU32>,
     vol_cmd_rx: Receiver<(u32, f32)>, // (session_id, volume)
     debug_record_tx: Arc<tokio::sync::Mutex<Option<tokio::sync::mpsc::Sender<Vec<f32>>>>>,
     aec_tx: crossbeam_channel::Sender<[f32; INTERNAL_FRAME_SIZE]>,
+    reopened: Receiver<PlaybackOutput>,
 ) {
     std::thread::spawn(move || {
         let initial_config = config_arc.lock().unwrap().clone();
@@ -293,6 +326,13 @@ pub fn spawn_decode_thread(
                     } else {
                         break;
                     }
+                }
+                recv(reopened) -> msg => {
+                    let Ok(new) = msg else { break };
+                    prod_out = new.samples;
+                    output_rate = new.rate;
+                    // Keeps the users and how loud each of them is set
+                    mixer.set_output_rate(output_rate);
                 }
                 recv(output_notify) -> msg => {
                     if msg.is_err() { break; }

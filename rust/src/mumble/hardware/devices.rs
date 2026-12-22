@@ -49,9 +49,71 @@ pub fn android_label(
     Some(label)
 }
 
+/// What one direction's stream was opened for.
+#[derive(Debug, Clone, Default)]
+pub struct Opened {
+    /// The device the user picked, `None` for the default one.
+    pub chosen: Option<String>,
+    /// The system's default device at that time.
+    pub default: Option<String>,
+    /// The picked device was not there, so the default one is in use.
+    pub missing: bool,
+}
+
+/// Whether the stream has to be opened again: the user picked another device,
+/// the system switched its default, or the picked device is back.
+pub fn outdated(
+    opened: &Opened,
+    chosen: Option<&str>,
+    default: Option<&str>,
+    is_present: impl FnOnce(&str) -> bool,
+) -> bool {
+    opened.chosen.as_deref() != chosen
+        || opened.default.as_deref() != default
+        // Only asked while it was missing: listing devices is not free, and
+        // a device in use may not show up in the list.
+        || (opened.missing && chosen.is_some_and(is_present))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn opened(chosen: Option<&str>, default: &str, missing: bool) -> Opened {
+        Opened {
+            chosen: chosen.map(str::to_string),
+            default: Some(default.to_string()),
+            missing,
+        }
+    }
+
+    #[test]
+    fn nothing_changed_keeps_the_stream() {
+        let same = opened(None, "laptop", false);
+        assert!(!outdated(&same, None, Some("laptop"), |_| true));
+        // A picked device that is open is not looked up again.
+        let picked = opened(Some("box"), "laptop", false);
+        assert!(!outdated(&picked, Some("box"), Some("laptop"), |_| {
+            panic!("must not list the devices")
+        }));
+    }
+
+    #[test]
+    fn another_choice_or_default_reopens() {
+        let same = opened(None, "laptop", false);
+        assert!(outdated(&same, Some("box"), Some("laptop"), |_| true));
+        assert!(outdated(&same, None, Some("box"), |_| true));
+        assert!(outdated(&same, None, None, |_| true));
+        let picked = opened(Some("box"), "laptop", false);
+        assert!(outdated(&picked, None, Some("laptop"), |_| true));
+    }
+
+    #[test]
+    fn a_missing_device_is_taken_when_it_returns() {
+        let fallback = opened(Some("box"), "laptop", true);
+        assert!(!outdated(&fallback, Some("box"), Some("laptop"), |_| false));
+        assert!(outdated(&fallback, Some("box"), Some("laptop"), |_| true));
+    }
 
     fn label(kind: DeviceType, interface: InterfaceType, address: &str) -> Option<String> {
         android_label("SM-S921B", kind, interface, Some(address))
