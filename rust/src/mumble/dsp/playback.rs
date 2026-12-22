@@ -16,6 +16,8 @@ const SILENCE: [f32; 2048] = [0.0; 2048];
 pub struct PlaybackMixer {
     // Map of session IDs to user audio streams.
     users: HashMap<u32, UserVoiceStream>,
+    // How loud each of them is set. Streams come and go with every sentence.
+    volumes: HashMap<u32, f32>,
     // Optional resampler if the hardware output rate differs from 48kHz.
     resampler: Option<PushSincResampler>,
     // Audio processing module for the mixed render signal.
@@ -51,6 +53,7 @@ impl PlaybackMixer {
 
         Self {
             users: HashMap::with_capacity(64),
+            volumes: HashMap::new(),
             resampler,
             apm,
             global_volume,
@@ -74,14 +77,20 @@ impl PlaybackMixer {
         (samples, resampler)
     }
 
-    pub fn get_user_mut(&mut self, session_id: u32) -> Option<&mut UserVoiceStream> {
-        self.users.get_mut(&session_id)
+    pub fn set_user_volume(&mut self, session_id: u32, volume: f32) {
+        self.volumes.insert(session_id, volume);
+        if let Some(user) = self.users.get_mut(&session_id) {
+            user.set_volume(volume);
+        }
     }
 
     pub fn get_or_insert_user(&mut self, session_id: u32) -> &mut UserVoiceStream {
-        self.users
-            .entry(session_id)
-            .or_insert_with(|| UserVoiceStream::new(INTERNAL_SAMPLE_RATE, 1))
+        let volume = self.volumes.get(&session_id).copied().unwrap_or(1.0);
+        self.users.entry(session_id).or_insert_with(|| {
+            let mut user = UserVoiceStream::new(INTERNAL_SAMPLE_RATE, 1);
+            user.set_volume(volume);
+            user
+        })
     }
 
     pub fn output_samples_per_frame(&self) -> usize {
@@ -170,9 +179,24 @@ mod tests {
         mixer.set_output_rate(16000);
         assert_eq!(mixer.output_samples_per_frame(), 160);
         assert!(mixer.resampler.is_some());
-        assert!(mixer.get_user_mut(7).is_some(), "users survive the change");
+        assert!(mixer.users.contains_key(&7), "users survive the change");
         mixer.set_output_rate(48000);
         assert_eq!(mixer.output_samples_per_frame(), 480);
         assert!(mixer.resampler.is_none());
+    }
+
+    /// Set while someone is quiet, or before they have said anything, and kept
+    /// when their stream is dropped after a pause.
+    #[test]
+    fn a_person_keeps_the_volume_you_set() {
+        let volume = Arc::new(AtomicU32::new(1.0f32.to_bits()));
+        let mut mixer = PlaybackMixer::new(48000, &MumbleConfig::default(), volume);
+        mixer.set_user_volume(7, 0.5);
+        assert_eq!(mixer.get_or_insert_user(7).volume(), 0.5);
+        assert_eq!(mixer.get_or_insert_user(8).volume(), 1.0);
+        mixer.set_user_volume(7, 0.0);
+        assert_eq!(mixer.get_or_insert_user(7).volume(), 0.0);
+        mixer.users.clear();
+        assert_eq!(mixer.get_or_insert_user(7).volume(), 0.0);
     }
 }

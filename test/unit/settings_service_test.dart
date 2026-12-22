@@ -90,5 +90,20 @@ void main() {
       final storedVols = prefs.getStringList('user_volumes');
       expect(storedVols, contains('user1:1.2'));
     });
+
+    test('remembers volumes and mutes of people, whatever their name', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService(prefs);
+      await settings.setUserVolume('a:b', 0.4);
+      await settings.setUserMuted('a:b', true);
+      await settings.setUserMuted('c', true);
+      await settings.setUserMuted('c', false);
+
+      final later = SettingsService(prefs);
+      expect(later.getUserVolume('a:b'), 0.4);
+      expect(later.isUserMuted('a:b'), isTrue);
+      expect(later.isUserMuted('c'), isFalse);
+    });
   });
 }

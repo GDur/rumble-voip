@@ -228,7 +228,7 @@ class _ChannelTreeState extends State<ChannelTree> {
                       max: 2.0,
                       onChanged: (v) {
                         setState(() => volume = v);
-                        mumbleService.setUserVolume(user.session, v);
+                        mumbleService.setUserVolume(user, v);
                       },
                     ),
                   ),
@@ -809,6 +809,12 @@ class _ChannelTreeState extends State<ChannelTree> {
     final bool isMuted = u.isMuted;
     final bool isDeaf = u.isDeafened;
     final bool isSuppressed = u.isSuppressed;
+    final bool isMutedForMe =
+        !isMe &&
+        Provider.of<SettingsService>(
+          context,
+          listen: false,
+        ).isUserMuted(u.name);
 
     Color statusColor;
     if (isTalking) {
@@ -973,6 +979,17 @@ class _ChannelTreeState extends State<ChannelTree> {
               ),
             ),
           ],
+          if (isMutedForMe) ...[
+            const SizedBox(width: 6),
+            RumbleTooltip(
+              message: 'Muted for you',
+              child: Icon(
+                LucideIcons.volumeX,
+                size: 14,
+                color: theme.colorScheme.mutedForeground,
+              ),
+            ),
+          ],
           if (isDeaf) ...[
             const SizedBox(width: 4),
             ShadButton.ghost(
@@ -1088,15 +1105,25 @@ class _ChannelTreeState extends State<ChannelTree> {
     }
 
     if (!isMe) {
-      contextMenuItems.add(
+      contextMenuItems.addAll([
+        _buildUserContextMenuItem(
+          context,
+          onPressed: () => mumbleService.setMutedForMe(u, !isMutedForMe),
+          leading: Icon(
+            isMutedForMe ? LucideIcons.volume2 : LucideIcons.volumeX,
+            size: 16,
+          ),
+          label: isMutedForMe ? 'Unmute for me' : 'Mute for me',
+          tooltip: 'Only you stop hearing them. They are not told.',
+        ),
         _buildUserContextMenuItem(
           context,
           onPressed: () => _showUserVolumeDialog(context, u),
-          leading: const Icon(LucideIcons.volume2, size: 16),
+          leading: const Icon(LucideIcons.slidersHorizontal, size: 16),
           label: 'Adjust User Volume',
           tooltip: 'Change playback volume for this user individually.',
         ),
-      );
+      ]);
     }
 
     if (contextMenuItems.isNotEmpty) {
