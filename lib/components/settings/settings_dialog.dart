@@ -69,14 +69,14 @@ class _SettingsDialogState extends State<SettingsDialog>
         setState(() => _openPage = null);
       }
     });
-    // Refresh devices whenever the dialog is opened to catch new ones
-    widget.mumbleService.refreshInputDevices();
-    widget.mumbleService.refreshOutputDevices();
+    // Devices plugged in while the dialog is open have to show up too
+    widget.mumbleService.watchAudioDevices();
     _loadPackageInfo();
   }
 
   @override
   void dispose() {
+    widget.mumbleService.unwatchAudioDevices();
     _slide.dispose();
     super.dispose();
   }

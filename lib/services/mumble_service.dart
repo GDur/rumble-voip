@@ -322,10 +322,47 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   List<AudioDevice> get inputDevices => _inputDevices;
   List<AudioDevice> get outputDevices => _outputDevices;
 
+  static const deviceRefreshInterval = Duration(seconds: 2);
+  Timer? _deviceTimer;
+  int _deviceWatchers = 0;
+  bool _refreshingDevices = false;
+
   Future<void> _refreshDevices() async {
-    _inputDevices = await _deviceLister.listInputDevices();
-    _outputDevices = await _deviceLister.listOutputDevices();
-    notifyListeners();
+    // A slow list must not pile up behind the timer
+    if (_refreshingDevices) return;
+    _refreshingDevices = true;
+    try {
+      final inputs = await _deviceLister.listInputDevices();
+      final outputs = await _deviceLister.listOutputDevices();
+      if (listEquals(inputs, _inputDevices) &&
+          listEquals(outputs, _outputDevices)) {
+        return;
+      }
+      _inputDevices = inputs;
+      _outputDevices = outputs;
+      notifyListeners();
+    } catch (e) {
+      developer.log('Listing audio devices failed: $e', name: 'MumbleService');
+    } finally {
+      _refreshingDevices = false;
+    }
+  }
+
+  /// Keeps the device lists current while somebody looks at them. Nothing
+  /// tells us about a device that was plugged in, so ask now and again.
+  void watchAudioDevices() {
+    _deviceWatchers++;
+    _refreshDevices();
+    _deviceTimer ??= Timer.periodic(
+      deviceRefreshInterval,
+      (_) => _refreshDevices(),
+    );
+  }
+
+  void unwatchAudioDevices() {
+    if (--_deviceWatchers > 0) return;
+    _deviceTimer?.cancel();
+    _deviceTimer = null;
   }
 
   bool _isConnecting = false;
@@ -1097,14 +1134,13 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     }
   }
 
-  void refreshInputDevices() => _refreshDevices();
-  void refreshOutputDevices() => _refreshDevices();
   void clearPttErrorMessage() => _pttErrorMessage = null;
   void sendMessage(String message) => sendTextMessage(message);
 
   @override
   void dispose() {
     _audioEventSubscription?.cancel();
+    _deviceTimer?.cancel();
     _pttStartTimer?.cancel();
     _pttHoldTimer?.cancel();
     _dumbleClient?.close();
