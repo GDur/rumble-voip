@@ -11,6 +11,9 @@ class ChatMessage {
   final bool isPrivate;
   final MumbleUser? sender;
 
+  /// Who got a private message from you
+  final String? recipientName;
+
   ChatMessage({
     required this.senderName,
     required this.content,
@@ -19,5 +22,6 @@ class ChatMessage {
     this.isSystem = false,
     this.isPrivate = false,
     this.sender,
+    this.recipientName,
   });
 }
