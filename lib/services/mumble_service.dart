@@ -65,6 +65,13 @@ class ConnectionNotice {
   const ConnectionNotice(this.title, this.message);
 }
 
+/// A channel you wanted to enter, but may not, or not without its password
+class LockedChannel {
+  final MumbleChannel channel;
+  final bool wrongPassword;
+  const LockedChannel(this.channel, {required this.wrongPassword});
+}
+
 /// A connection that broke, and what it takes to get back to where you were
 class _LostConnection {
   final MumbleServer server;
@@ -502,6 +509,9 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
     }
     _selfSession = null;
     _targetChannelId = null;
+    _wantedChannelId = null;
+    _triedPassword = null;
+    _lockedChannel = null;
     _trackedUserListeners.clear();
     _trackedChannelListeners.clear();
     notifyListeners();
@@ -526,6 +536,7 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
         name: server.username,
         password: server.password.isEmpty ? null : server.password,
         context: context,
+        tokens: server.channelPasswords.values.toList(),
         // Pings every 5 seconds, like the original client
         pingTimeout: const Duration(seconds: 20),
       );
@@ -931,9 +942,56 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
   void onDropAllChannelPermissions() {}
   @override
   void onPermissionDenied(dumble.PermissionDeniedException e) {
-    _addSystemMessage('Permission Denied: ${e.reason}');
+    // The channel from last time is closed to you now, so stay here
+    if (e.channel == _targetChannelId) _targetChannelId = null;
+    final asked = _wantedChannelId;
+    if (asked != null &&
+        e.channel == asked &&
+        e.deniedPermission?.enter == true) {
+      final channel = _channels.where((c) => c.id == asked).firstOrNull;
+      if (channel != null) {
+        _lockedChannel = LockedChannel(
+          channel,
+          wrongPassword: _triedPassword != null,
+        );
+      }
+      if (_triedPassword != null) _sendChannelPasswords();
+      _wantedChannelId = null;
+      _triedPassword = null;
+    } else {
+      final reason = e.reason ?? '';
+      _addSystemMessage(
+        reason.isEmpty
+            ? 'You are not allowed to do that here.'
+            : 'Permission denied: $reason',
+      );
+    }
     _syncUsers();
   }
+
+  // The channel you asked for, and the password you typed for it, until the
+  // server has let you in or turned you away
+  int? _wantedChannelId;
+  String? _triedPassword;
+  LockedChannel? _lockedChannel;
+
+  /// The channel that did not let you in, once
+  LockedChannel? takeLockedChannel() {
+    final locked = _lockedChannel;
+    _lockedChannel = null;
+    return locked;
+  }
+
+  /// Tries [password]. It is saved for next time if the channel lets you in.
+  void enterChannel(int channelId, String password) {
+    _sendChannelPasswords(password);
+    joinChannel(channelId);
+    _triedPassword = password;
+  }
+
+  void _sendChannelPasswords([String? another]) => _dumbleClient?.updateTokens(
+    tokens: {...?_currentServer?.channelPasswords.values, ?another}.toList(),
+  );
 
   @override
   void onQueryUsersResult(Map<int, String> idToName) {}
@@ -1037,6 +1095,21 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
     final currentChannelId = selfFromMap.channel.channelId;
 
+    if (currentChannelId == _wantedChannelId) {
+      final password = _triedPassword;
+      _wantedChannelId = null;
+      _triedPassword = null;
+      if (password != null) {
+        _currentServer = _currentServer!.copyWith(
+          channelPasswords: {
+            ..._currentServer!.channelPasswords,
+            '$currentChannelId': password,
+          },
+        );
+        onServerUpdated?.call(_currentServer!);
+      }
+    }
+
     // If we've reached our target channel, clear the sticky target
     if (_targetChannelId != null && currentChannelId == _targetChannelId) {
       debugPrint('Mumble: Target channel reached. Clearing target sticky.');
@@ -1117,6 +1190,8 @@ class MumbleService extends ChangeNotifier with dumble.MumbleClientListener {
 
   void joinChannel(int channelId) {
     _targetChannelId = null; // Manual move cancels autojoin
+    _wantedChannelId = channelId;
+    _triedPassword = null;
     final chan = _dumbleClient?.getChannels()[channelId];
     if (chan != null) {
       _dumbleClient?.self.moveToChannel(channel: chan);

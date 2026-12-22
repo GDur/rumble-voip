@@ -13,6 +13,9 @@ class MumbleServer {
   final String? certificateId;
   final bool isArchived;
   final int? lastChannelId;
+
+  /// What you typed to get into locked channels, by the number of the channel
+  final Map<String, String> channelPasswords;
   // Transient data for server list
   final int? ping;
   final int? userCount;
@@ -28,6 +31,7 @@ class MumbleServer {
     this.certificateId,
     this.isArchived = false,
     this.lastChannelId,
+    this.channelPasswords = const {},
     this.ping,
     this.userCount,
     this.maxUsers,
@@ -43,6 +47,7 @@ class MumbleServer {
     'certificateId': certificateId,
     'isArchived': isArchived,
     'lastChannelId': lastChannelId,
+    if (channelPasswords.isNotEmpty) 'channelPasswords': channelPasswords,
     if (ping != null) 'ping': ping,
     if (userCount != null) 'userCount': userCount,
     if (maxUsers != null) 'maxUsers': maxUsers,
@@ -58,6 +63,7 @@ class MumbleServer {
     certificateId: json['certificateId'],
     isArchived: json['isArchived'] ?? false,
     lastChannelId: json['lastChannelId'],
+    channelPasswords: {...?(json['channelPasswords'] as Map?)?.cast()},
     ping: json['ping'],
     userCount: json['userCount'],
     maxUsers: json['maxUsers'],
@@ -72,6 +78,7 @@ class MumbleServer {
     String? certificateId,
     bool? isArchived,
     int? lastChannelId,
+    Map<String, String>? channelPasswords,
     int? ping,
     int? userCount,
     int? maxUsers,
@@ -85,6 +92,7 @@ class MumbleServer {
     certificateId: certificateId ?? this.certificateId,
     isArchived: isArchived ?? this.isArchived,
     lastChannelId: lastChannelId ?? this.lastChannelId,
+    channelPasswords: channelPasswords ?? this.channelPasswords,
     ping: ping ?? this.ping,
     userCount: userCount ?? this.userCount,
     maxUsers: maxUsers ?? this.maxUsers,

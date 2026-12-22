@@ -16,6 +16,7 @@ import 'package:rumble/services/server_provider.dart';
 import 'package:rumble/services/server_trust.dart';
 import 'package:rumble/components/echo_readout_panel.dart';
 import 'package:rumble/components/changed_certificate_dialog.dart';
+import 'package:rumble/components/channel_password_dialog.dart';
 import 'package:rumble/components/settings/audio_help.dart';
 import 'package:rumble/components/settings/setting_help.dart';
 import 'package:rumble/components/channel_tree.dart';
@@ -471,6 +472,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final mumbleService = Provider.of<MumbleService>(context, listen: false);
       mumbleService.addListener(_handlePttWarning);
       mumbleService.addListener(_showConnectionNotice);
+      mumbleService.addListener(_askForChannelPassword);
       _connectivity = Provider.of<ConnectivityService>(context, listen: false)
         ..addListener(_handleNetworkChange);
 
@@ -492,6 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final mumbleService = Provider.of<MumbleService>(context, listen: false);
       mumbleService.removeListener(_handlePttWarning);
       mumbleService.removeListener(_showConnectionNotice);
+      mumbleService.removeListener(_askForChannelPassword);
     } catch (_) {}
   }
 
@@ -517,6 +520,18 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       );
     }
+  }
+
+  Future<void> _askForChannelPassword() async {
+    if (!mounted) return;
+    final service = Provider.of<MumbleService>(context, listen: false);
+    final locked = service.takeLockedChannel();
+    if (locked == null) return;
+    final password = await showShadDialog<String>(
+      context: context,
+      builder: (_) => ChannelPasswordDialog(locked: locked),
+    );
+    if (password != null) service.enterChannel(locked.channel.id, password);
   }
 
   void _showConnectionNotice() {
@@ -709,6 +724,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return error;
   }
 
+  void _saveLastServer(MumbleServer server) => Provider.of<SettingsService>(
+    context,
+    listen: false,
+  ).setLastServerJson(jsonEncode(server.toJson()));
+
   Future<Object?> _logIn(
     MumbleService service,
     MumbleServer server, {
@@ -785,6 +805,7 @@ class _HomeScreenState extends State<HomeScreen> {
             context,
             listen: false,
           ).updateServer(updatedServer);
+          _saveLastServer(updatedServer);
         }
       };
 
@@ -795,10 +816,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       debugPrint('[DEBUG] Connecting service done');
 
-      if (mounted) {
-        final settings = Provider.of<SettingsService>(context, listen: false);
-        settings.setLastServerJson(jsonEncode(server.toJson()));
-      }
+      if (mounted) _saveLastServer(service.currentServer ?? server);
       return null;
     } catch (e) {
       // Whoever called asks about a changed certificate instead
